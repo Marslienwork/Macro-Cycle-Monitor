@@ -121,3 +121,15 @@
   - data 規則驗證：`data/logs/test.md` 被 `.gitignore:8:data/logs/*` 忽略；`git ls-files data` 只有 `data/logs/.gitkeep`；test.md 已刪除
 - 與本文件或 docs/DESIGN.md 是否衝突：無（上一則日誌提到的 `KEY.env` 與 `docs/DESIGN.md` 兩項不一致已解決）
 - 建議的下一步：使用者審核並 merge 第 0 輪 PR；之後依本文件「目前階段」進入第 1 階段（資料層）
+
+### [待確認] 2026-12-09 14:29 第 0 輪（續）：推送因缺少 workflow 權限被擋，調整後重新推送
+- 執行的指令：`git push -u origin round0-scaffold`（第一次被拒）；使用者調整 PAT 後：`git ls-remote origin`、`git rev-parse --short round0-scaffold`、`git push -u origin round0-scaffold`、`gh pr create --base main --head round0-scaffold`、`gh pr checks 1 --watch`
+- 關鍵結果：
+  - 第一次推送被 GitHub 拒絕：`refusing to allow a Personal Access Token to create or update workflow .github/workflows/tests.yml without workflow scope`；當時遠端沒有任何變動（`ls-remote` 只有 main `42ccec6`）
+  - 使用者在 fine-grained PAT 加上 Workflows: Read and write 權限
+  - 重新推送前確認：遠端仍只有 main `42ccec6`，本機 round0-scaffold 頂端為 `a2d2f8f`
+  - 重新推送成功，開立 PR #1（round0-scaffold → main）：https://github.com/Marslienwork/Macro-Cycle-Monitor/pull/1
+  - `a2d2f8f` 的 GitHub Actions：4 項全部 pass（pytest 3.11 ×2、3.12 ×2；push 與 pull_request 事件各觸發一次）
+  - 14:22 條目寫於推送之前，未記錄推送被擋的經過，由本條補記
+- 與本文件或 docs/DESIGN.md 是否衝突：無
+- 建議的下一步：使用者審核並 merge PR #1；之後進入第 1 階段（資料層）。可考慮把 workflow 的 push 觸發限制為 main，避免 PR 分支重複執行（需使用者決定）
