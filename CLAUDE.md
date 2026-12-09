@@ -167,3 +167,13 @@
   - DESIGN.md「標準化規則 5」要求回放只用發布日以前的值，但 release_date 在多數序列 1996–2019 年以前不可得，第 3 階段回放需另訂規則
   - 其餘起始年比對見 PR #2 回報
 - 建議的下一步：使用者決定 OECD 合計的替代（例如 G20）或移除；決定 release_date 不可得期間的回放規則；審核並 merge PR #2
+
+### [待確認] 2026-12-09 16:34 第 1 輪（續）：移除 OECD 合計、HYG／IEF 改存含股息調整價格
+- 執行的指令：修改 `series_specs.py`、`fetchers/yahoo.py`、`run_fetch.py` 與測試；commit `55b5ec6`（OECD）、`22bb974`（Yahoo）；`python -m macro_cycle.run_fetch`；`pytest`；穩定章節 SHA256 比對；推送到 PR #2
+- 關鍵結果：
+  - OECD 查詢地區改為 USA、CHN、G7（依使用者決定移除 OECD 合計）；快取檔名由地區組合決定，新檔 `cli_CHN_G7_USA.csv`，舊檔 `cli_CHN_G7_OECD_USA.csv` 未被沿用；本次正式查詢呼叫 OECD API 1 次
+  - HYG、IEF 改存 Adj Close（含分割與股息調整），series_id 為 `HYG_ADJ`、`IEF_ADJ`；其他 Yahoo 代號維持 Close；範圍 HYG_ADJ [5, 200]、IEF_ADJ [10, 200]，實際值 HYG_ADJ 21.24–78.72、IEF_ADJ 39.87–104.23
+  - 完整抓取（16:33）：成功 21、失敗 0、檢查未通過 0；日誌執行備註列出各序列價格類型
+  - pytest：36 passed；穩定章節 SHA256 仍為 `945a8e3b…f572c`
+- 與本文件或 docs/DESIGN.md 是否衝突：DESIGN.md「指標清單」仍寫「OECD 綜合領先指標（G7／OECD 合計）」與「HYG／IEF 比值」，程式已改為只有 G7、並存含股息調整價格；DESIGN.md 未修改，待使用者更新
+- 建議的下一步：使用者審核並 merge PR #2；視需要更新 DESIGN.md 指標清單
