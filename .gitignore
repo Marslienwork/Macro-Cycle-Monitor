@@ -1,7 +1,6 @@
 # Secrets (never commit)
 .env
 *.env
-KEY.env
 
 # Data and scratch output (not version-controlled; only .gitkeep placeholders tracked)
 data/*
