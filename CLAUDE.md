@@ -152,3 +152,18 @@
   - **本機升級 Python 時須同步修改 `.python-version`**
 - 與本文件或 docs/DESIGN.md 是否衝突：無
 - 建議的下一步：使用者審核並 merge PR #1；之後進入第 1 階段（資料層）
+
+### [待確認] 2026-12-09 15:05 第 1 輪：資料層抓取模組（FRED、OECD、yfinance）
+- 執行的指令：`gh pr list --state merged`（PR #1 已 merge）；`gh run list --branch main --limit 1`（push success，`2f76ae3`）；`git switch main`、`git pull --ff-only`；切到 `round1-data-fetchers`（該分支已存在，由先前被使用者中斷的指令建立，內容與 main `2f76ae3` 相同、未推送）；新增 `schema.py`、`series_specs.py`、`quality.py`、`run_fetch.py`、`fetchers/fred.py`、`fetchers/oecd.py`、`fetchers/yahoo.py` 與測試；`python -m macro_cycle.run_fetch` 兩次；`pytest`；開 PR #2
+- 關鍵結果：
+  - pytest：28 passed（不連網，conftest 封鎖 socket）
+  - 第一次完整抓取（15:03）：21 成功、1 失敗、1 檢查未通過——`^GSPC` 範圍下限 10 設錯（Yahoo 歷史自 1928 起，1932 低點 4.40），改為 1 後重跑
+  - 第二次完整抓取（15:04）：21 成功、0 檢查未通過、1 失敗（`OECD_CLI_OECD`）；OECD 使用快取，API 本輪共呼叫 3 次（2 次探查、1 次正式）
+  - OECD CLI 資料集（DSD_STES@DF_CLI 4.1，amplitude adjusted）沒有「OECD 合計」地區；可用總體地區：G7、G20、G4E、A5M、NAFTA；未自行替代
+  - release_date：FRED 序列皆只有部分可得（取決於 ALFRED 開始追蹤的時間：GS10／TB3MS 1996-12、PERMIT 1999-08、ICSA 2009-05、T10Y3M／BAA10Y 2014-01、DEXUSAL 2014-03、SAHMREALTIME 2019-09、PAYEMS 1955-05、INDPRO 1927-01）；OECD 與 Yahoo 無 release_date
+  - 驗證：所有 release_date 皆不早於資料所屬期間；月頻發布延遲中位數 33–47 天，ICSA 5 天
+- 與本文件或 docs/DESIGN.md 是否衝突：
+  - DESIGN.md「指標清單」列出「OECD 綜合領先指標（G7／OECD 合計）」，實際 API 沒有 OECD 合計
+  - DESIGN.md「標準化規則 5」要求回放只用發布日以前的值，但 release_date 在多數序列 1996–2019 年以前不可得，第 3 階段回放需另訂規則
+  - 其餘起始年比對見 PR #2 回報
+- 建議的下一步：使用者決定 OECD 合計的替代（例如 G20）或移除；決定 release_date 不可得期間的回放規則；審核並 merge PR #2
