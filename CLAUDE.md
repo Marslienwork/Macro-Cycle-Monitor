@@ -133,3 +133,12 @@
   - 14:22 條目寫於推送之前，未記錄推送被擋的經過，由本條補記
 - 與本文件或 docs/DESIGN.md 是否衝突：無
 - 建議的下一步：使用者審核並 merge PR #1；之後進入第 1 階段（資料層）。可考慮把 workflow 的 push 觸發限制為 main，避免 PR 分支重複執行（需使用者決定）
+
+### [待確認] 2026-12-09 14:38 第 0 輪（續）：修正 CI 重複觸發
+- 執行的指令：修改 `.github/workflows/tests.yml` 觸發條件（`push` 加上 `branches: [main]`）；穩定章節 SHA256 比對；commit 並推送到 round0-scaffold（PR #1）
+- 關鍵結果：
+  - 只改一行：`push:` 下新增 `branches: [main]`；`pull_request:` 維持不變；Python 版本矩陣（3.11、3.12）與其他內容未動
+  - 修正前：PR 分支每次推送觸發 push 與 pull_request 兩個事件，共 4 個 job（`a2d2f8f`、`853d049` 皆如此）
+  - 預期修正後：PR 分支的新 commit 只觸發 pull_request 事件，共 2 個 job；merge 進 main 時由 push 事件觸發
+- 與本文件或 docs/DESIGN.md 是否衝突：無
+- 建議的下一步：使用者審核並 merge PR #1；之後進入第 1 階段（資料層）
