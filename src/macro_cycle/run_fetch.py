@@ -91,16 +91,26 @@ def run(repo_root: Path) -> int:
         print(f"ok   OECD  {spec.series_id}: {len(frame)} rows")
 
     # ---- C. Yahoo Finance -----------------------------------------------------------
-    for spec in specs_for("YAHOO"):
+    yahoo_specs = specs_for("YAHOO")
+    for spec in yahoo_specs:
         try:
-            frame = yahoo.fetch_ticker(spec.series_id, fetched_at)
+            frame = yahoo.fetch_series(spec.series_id, spec.key, spec.price_field, fetched_at)
         except FetchError as err:
             record_error(err)
             continue
         frames["YAHOO"].append(frame)
         results.append(summarize(frame, spec, today))
         print(f"ok   YAHOO {spec.series_id}: {len(frame)} rows")
-    run_notes.append("YAHOO：value 為 Close（auto_adjust=False，未含股息調整）；交易時段內抓取時最新一筆可能是盤中值。")
+    by_field: dict[str, list[str]] = {}
+    for spec in yahoo_specs:
+        label = spec.series_id if spec.key == spec.series_id else f"{spec.series_id}（{spec.key}）"
+        by_field.setdefault(spec.price_field, []).append(label)
+    field_desc = {"Close": "Close（auto_adjust=False，已含分割調整、未含股息調整）", "Adj Close": "Adj Close（含分割與股息調整）"}
+    run_notes.append(
+        "YAHOO 價格類型："
+        + "；".join(f"{field_desc[f]}：{'、'.join(ids)}" for f, ids in by_field.items())
+        + "。交易時段內抓取時最新一筆可能是盤中值。"
+    )
 
     # ---- Save raw data ----------------------------------------------------------------
     for source, parts in frames.items():

@@ -20,6 +20,12 @@ class SeriesSpec:
     max_value: float
     expected_source_units: str | None = None  # FRED metadata "units" string, checked verbatim
     source_key: str | None = None  # identifier at the source when it differs from series_id
+    price_field: str | None = None  # YAHOO only: "Close" or "Adj Close"
+
+    @property
+    def key(self) -> str:
+        """Identifier used to query the source."""
+        return self.source_key or self.series_id
 
 
 _FRED = [
@@ -45,13 +51,17 @@ _OECD = [
 
 _YAHOO = [
     # Yahoo history starts 1928; the 1932 low was 4.40, so the floor is 1, not 10.
-    SeriesSpec("^GSPC", "YAHOO", "S&P 500 index close", "index points", 1.0, 20_000.0),
-    SeriesSpec("^VIX", "YAHOO", "CBOE VIX close", "index points (vol %)", 5.0, 100.0),
-    SeriesSpec("GC=F", "YAHOO", "Gold front-month futures close", "USD per troy oz", 100.0, 20_000.0),
-    SeriesSpec("HG=F", "YAHOO", "Copper front-month futures close", "USD per lb", 0.3, 20.0),
-    SeriesSpec("DX-Y.NYB", "YAHOO", "US Dollar Index close", "index points", 50.0, 200.0),
-    SeriesSpec("HYG", "YAHOO", "iShares iBoxx HY corporate bond ETF close (not dividend-adjusted)", "USD", 10.0, 200.0),
-    SeriesSpec("IEF", "YAHOO", "iShares 7-10Y Treasury ETF close (not dividend-adjusted)", "USD", 40.0, 200.0),
+    SeriesSpec("^GSPC", "YAHOO", "S&P 500 index close", "index points", 1.0, 20_000.0, price_field="Close"),
+    SeriesSpec("^VIX", "YAHOO", "CBOE VIX close", "index points (vol %)", 5.0, 100.0, price_field="Close"),
+    SeriesSpec("GC=F", "YAHOO", "Gold front-month futures close", "USD per troy oz", 100.0, 20_000.0, price_field="Close"),
+    SeriesSpec("HG=F", "YAHOO", "Copper front-month futures close", "USD per lb", 0.3, 20.0, price_field="Close"),
+    SeriesSpec("DX-Y.NYB", "YAHOO", "US Dollar Index close", "index points", 50.0, 200.0, price_field="Close"),
+    # Dividend-adjusted (total-return) prices: early history is scaled down by reinvested
+    # distributions, so the floor is well below the ETFs' nominal trading range.
+    SeriesSpec("HYG_ADJ", "YAHOO", "iShares iBoxx HY corporate bond ETF, dividend-adjusted close", "USD (adjusted)",
+               5.0, 200.0, source_key="HYG", price_field="Adj Close"),
+    SeriesSpec("IEF_ADJ", "YAHOO", "iShares 7-10Y Treasury ETF, dividend-adjusted close", "USD (adjusted)",
+               10.0, 200.0, source_key="IEF", price_field="Adj Close"),
 ]
 
 ALL_SPECS: dict[str, SeriesSpec] = {s.series_id: s for s in (*_FRED, *_OECD, *_YAHOO)}

@@ -3,6 +3,7 @@
 from datetime import date
 
 import numpy as np
+import pytest
 
 from macro_cycle.quality import render_log, summarize, write_log
 from macro_cycle.schema import make_frame
@@ -63,3 +64,12 @@ def test_all_specs_have_sane_bounds():
     for spec in ALL_SPECS.values():
         assert spec.min_value < spec.max_value, spec.series_id
     assert ALL_SPECS["BAA10Y"].min_value >= 0 and ALL_SPECS["^VIX"].min_value > 0
+
+
+@pytest.mark.parametrize("sid", ["HYG_ADJ", "IEF_ADJ"])
+def test_adjusted_etf_range_check(sid):
+    spec = ALL_SPECS[sid]
+    ok = make_frame(sid, "YAHOO", ["2026-12-01", "2026-12-02"], [spec.min_value + 1, spec.max_value - 1], None, FETCHED_AT)
+    assert summarize(ok, spec, date(2026, 12, 9)).range_check == "PASS"
+    bad = make_frame(sid, "YAHOO", ["2026-12-01", "2026-12-02"], [0.0, -3.0], None, FETCHED_AT)
+    assert summarize(bad, spec, date(2026, 12, 9)).range_check.startswith("FAIL: 2 筆")
