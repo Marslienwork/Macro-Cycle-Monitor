@@ -1,0 +1,131 @@
+"""Run every fetcher, save raw long-format data under data/, write the data-quality log.
+
+Usage:  python -m macro_cycle.run_fetch [--repo-root PATH]
+
+Each series is fetched independently. A failure is recorded in the log and the run
+continues with the next series; no alternative source is ever substituted.
+Exit code: 0 if every series was fetched and passed its checks, 1 otherwise.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+from dotenv import dotenv_values
+
+from macro_cycle.fetchers import fred, oecd, yahoo
+from macro_cycle.quality import SeriesQuality, render_log, summarize, write_log
+from macro_cycle.schema import COLUMNS, FetchError
+from macro_cycle.series_specs import specs_for
+
+
+def _now() -> tuple[datetime, str, str]:
+    now_local = datetime.now().astimezone()
+    fetched_at = now_local.astimezone(timezone.utc).isoformat(timespec="seconds")
+    return now_local, fetched_at, now_local.strftime("%Y-%m-%d_%H%M")
+
+
+def run(repo_root: Path) -> int:
+    now_local, fetched_at, run_label = _now()
+    today = now_local.date()
+    data_dir = repo_root / "data"
+    raw_dir = data_dir / "raw"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+
+    results: list[SeriesQuality] = []
+    errors: list[tuple[str, str, str]] = []
+    series_notes: dict[str, list[str]] = {}
+    run_notes: list[str] = []
+    frames: dict[str, list[pd.DataFrame]] = {"FRED": [], "OECD": [], "YAHOO": []}
+
+    def record_error(err: FetchError) -> None:
+        errors.append((err.series_id, err.source, err.message))
+        print(f"ERROR {err}", file=sys.stderr)
+
+    # ---- A. FRED ------------------------------------------------------------------
+    api_key = (dotenv_values(repo_root / ".env").get("FRED_API_KEY") or "").strip()
+    try:
+        client = fred.FredClient(api_key)
+    except FetchError as err:
+        client = None
+        for spec in specs_for("FRED"):
+            record_error(FetchError("FRED", spec.series_id, err.message))
+    if client is not None:
+        for spec in specs_for("FRED"):
+            try:
+                frame, meta, info = fred.fetch_series(client, spec.series_id, fetched_at)
+            except FetchError as err:
+                record_error(err)
+                continue
+            frames["FRED"].append(frame)
+            results.append(summarize(frame, spec, today, source_units=meta.units))
+            series_notes.setdefault(spec.series_id, []).append(
+                f"FRED 頻率 {meta.frequency}、單位「{meta.units}」、last_updated {meta.last_updated}、"
+                f"ALFRED vintage {info['vintage_count']} 個（最早 {info['first_vintage']}，"
+                f"initial-release 查詢 {info['release_requests']} 次）"
+            )
+            print(f"ok   FRED  {spec.series_id}: {len(frame)} rows")
+
+    # ---- B. OECD CLI (single request for all areas, cached) -------------------------
+    oecd_specs = specs_for("OECD")
+    area_map = {s.source_key: s.series_id for s in oecd_specs}
+    try:
+        resp = oecd.fetch_cli_csv(list(area_map), cache_dir=data_dir / "cache" / "oecd")
+        run_notes.append(
+            f"OECD：{'使用本機快取' if resp.from_cache else '呼叫 API 1 次'}（{resp.cache_path.relative_to(repo_root).as_posix()}）"
+        )
+        oecd_frames, oecd_errors = oecd.parse_cli_csv(resp.text, area_map, fetched_at)
+    except FetchError as err:
+        oecd_frames, oecd_errors = {}, {s.series_id: FetchError("OECD", s.series_id, err.message) for s in oecd_specs}
+    for spec in oecd_specs:
+        if spec.series_id in oecd_errors:
+            record_error(oecd_errors[spec.series_id])
+            continue
+        frame = oecd_frames[spec.series_id]
+        frames["OECD"].append(frame)
+        results.append(summarize(frame, spec, today))
+        print(f"ok   OECD  {spec.series_id}: {len(frame)} rows")
+
+    # ---- C. Yahoo Finance -----------------------------------------------------------
+    for spec in specs_for("YAHOO"):
+        try:
+            frame = yahoo.fetch_ticker(spec.series_id, fetched_at)
+        except FetchError as err:
+            record_error(err)
+            continue
+        frames["YAHOO"].append(frame)
+        results.append(summarize(frame, spec, today))
+        print(f"ok   YAHOO {spec.series_id}: {len(frame)} rows")
+    run_notes.append("YAHOO：value 為 Close（auto_adjust=False，未含股息調整）；交易時段內抓取時最新一筆可能是盤中值。")
+
+    # ---- Save raw data ----------------------------------------------------------------
+    for source, parts in frames.items():
+        if not parts:
+            continue
+        out = pd.concat(parts, ignore_index=True)[COLUMNS]
+        path = raw_dir / f"{source.lower()}_{run_label}.csv"
+        out.to_csv(path, index=False, date_format="%Y-%m-%d")
+        run_notes.append(f"輸出：{path.relative_to(repo_root).as_posix()}（{len(out)} 筆）")
+
+    text = render_log(run_label, fetched_at, results, errors, run_notes, series_notes)
+    log_path = write_log(text, data_dir / "logs", run_label)
+    print(f"log: {log_path}")
+    return 0 if not errors and all(r.passed for r in results) else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo-root", type=Path, default=Path.cwd())
+    args = parser.parse_args(argv)
+    return run(args.repo_root.resolve())
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
