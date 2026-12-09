@@ -1,0 +1,154 @@
+# Macro-Cycle-Monitor
+
+> 每個 Code session 開工前必讀。本文件與 `docs/DESIGN.md`（設計文件）是本專案唯一的設計依據。
+> 舊專案 Macro_Risk_Warning（2026-08-27 封存）的 CLAUDE.md 僅供參考，**不沿用其架構、計算邏輯或因子設計**。
+
+## 專案定位
+
+總體經濟衰退預警的**決策輔助工具**，不是自動預測模型。目的是讓使用者在任何時間點，以最短時間看清美國與全球經濟是否正走向衰退、證據在哪、哪裡互相矛盾，最終判斷由人做出。
+
+- 兩個視角：美國衰退、全球製造業循環
+- 四階段傳導鏈：① 週期變脆弱 → ② 金融市場反映 → ③ 實體經濟轉弱 → ④ 確認
+- 系統分三層：資料層 → 計算層 → 呈現層，中間以固定格式的「每週狀態檔」銜接
+
+**明確不做**：採購成本因子、個別商品崩盤或價格預測、無法拆解的加權總分、付費資料源（第一版）。
+
+詳細設計見 `docs/DESIGN.md`。本文件與設計文件衝突時，以設計文件為準，並在日誌中回報衝突。
+
+## 目前階段
+
+| 階段 | 內容 | 狀態 |
+|---|---|---|
+| 0 | Repo 骨架：結構、測試、CI、安全設定 | 進行中 |
+| 1 | 資料層：抓取模組與資料品質日誌 | 未開始 |
+| 2 | 計算層：長期百分位、方向統一、階段亮燈、警示廣度、衰退機率 | 未開始 |
+| 3 | 歷史回放與指標紀錄卡驗證 | 未開始 |
+| 4 | 呈現層：儀表板、週報、每日例外通知 | 未開始 |
+| 5 | 判斷紀錄上線 | 未開始 |
+
+**每一輪只做被指派的那一件事。** 發現範圍外的問題，寫進回報與日誌，不要順手修改。
+
+## 文件維護規則
+
+本文件分兩層：
+
+1. **「自動更新日誌」以外的所有章節**＝穩定層，只能由使用者或 Claude 對話修改。Code session 不可修改，包括看似順手的小改動。
+2. **檔案末尾的「自動更新日誌」**＝Code session 可寫入區。只能在末尾**附加**新條目，不可修改或刪除既有內容（包括自己寫過的）。
+
+每則日誌條目標題必須包含執行當下的完整時間戳記 `YYYY-MM-DD HH:MM`（24 小時制），並標註 `[待確認]`。發現日誌內容與穩定章節矛盾時，在日誌中寫出矛盾，不要自行修改穩定章節。
+
+## Git 與 GitHub 規則
+
+本 repo 為 GitHub Free 方案的私人 repo，**平台上無法設定 branch protection**，以下規則是唯一的保護機制，每一條都必須遵守：
+
+1. 開始任何工作前，先執行 `git branch --show-current` 並回報結果。
+2. **永遠不直接 commit 或 push 到 `main`。** 每輪工作在新分支進行，命名 `round<N>-<簡短說明>`。
+3. Repo 內設有 `pre-push` hook 阻擋推送到 `main`。不得停用、繞過（例如 `--no-verify`）或修改這個 hook。
+4. 任何不可逆操作（`reset --hard`、`branch -D`、`push --force`、刪除檔案）之前，先執行唯讀確認指令（`git status`、`git log --oneline -5`），把輸出回報給使用者，等確認後才執行。確認與執行不可包在同一批指令中。
+5. 開完 PR 後**立刻停手**，回報 PR 連結。**merge 一律由使用者決定與執行。**
+6. 多輪計畫若依賴外部狀態（例如 PR 尚未 merge），每次執行下一步前重新確認；發現與前提矛盾的資訊，立刻停下回報。
+
+## 憑證與機器環境
+
+- 這台 Windows 電腦**同時有其他 Claude Code session 在開發其他專案**。任何機器層級設定（系統環境變數、`setx`、Windows 認證管理員、全域 git config）一律不碰，只做本 repo 目錄範圍內的設定。不確定影響範圍時先問使用者。
+- 所有金鑰放在 repo 根目錄的 `.env`（已列入 `.gitignore`，永不 commit）：
+  - `FRED_API_KEY`：FRED 官方 API
+  - `GH_TOKEN`：限定本 repo 的 fine-grained PAT，供 `gh` CLI 在當前 shell 使用（只在當前 session 設定，不寫入系統）
+- `.env.example` 只放欄位名稱，不放真實值。commit 前檢查 diff 中沒有任何金鑰字串。
+- Windows 終端機編碼：腳本開頭設定 `sys.stdout.reconfigure(encoding="utf-8")`；測試設定 `PYTHONUTF8=1`。
+
+## 資料規則（來自舊專案的教訓）
+
+1. 抓取失敗時**明確報錯並寫入資料品質日誌**，不可靜默改用備援來源。
+2. 資料起始日以前視為不存在，**不做 bfill**；中途缺值才 ffill，並記錄連續沿用的天數。
+3. 每筆觀測值記錄「資料所屬期間」與「發布日／vintage」；來源無法提供發布日時標為空值並在回報中列出。
+4. 每個序列做單位與合理範圍檢查（例如利差以百分比表示，範圍合理）。
+5. 不依賴網頁圖表 CSV 的欄位名稱；FRED 一律使用官方 API。
+6. CI 與單元測試不連網：用固定的模擬回應測試解析邏輯。
+
+## 目錄與輸出規範
+
+- `src/macro_cycle/`：程式碼；`src/macro_cycle/fetchers/` 每個資料來源一個模組
+- `tests/`：測試
+- `docs/DESIGN.md`：設計文件（由使用者從 Claude 文件匯出，Code session 不修改）
+- `data/`：抓取下來的資料（不進版控）
+- `data/logs/`：資料品質日誌，每次執行一份 `fetch_log_<YYYY-MM-DD_HHMM>.md`（不進版控）
+- `_scratch/`：一次性除錯輸出（不進版控）
+
+## 回報要求
+
+每輪結束的回報必須附上**實際指令輸出**，不接受「已確認」「應該沒問題」這類敘述：
+
+- `git branch --show-current`、`git status`、`git log --oneline -5`
+- `pytest` 的結果摘要（通過／失敗數）
+- 開 PR 後的 `gh pr view --json number,title,headRefName,baseRefName,state,url`
+- 本輪新增或修改的檔案清單（`git diff --stat main...HEAD`）
+- 範圍外發現的問題（若有）
+
+## 自動更新日誌 (Auto-Update Log) — Code Session 可自行寫入區
+
+> 只能在本區塊末尾附加新的 `[待確認]` 條目，不可修改本區塊以外的任何內容，也不可修改或刪除既有條目。
+
+**條目格式範本**：
+```
+### [待確認] YYYY-MM-DD HH:MM 簡短標題
+- 執行的指令：
+- 關鍵結果（條列，附數字）：
+- 與本文件或 docs/DESIGN.md 是否衝突：（沒有就寫「無」）
+- 建議的下一步：
+```
+
+### [待確認] 2026-12-09 13:57 第 0 輪：repo 骨架（round0-scaffold）
+- 執行的指令：`git checkout -b round0-scaffold`；建立 `.gitignore`（含 `.env`、`*.env`、`KEY.env`、`data/*`、`_scratch/`、快取與虛擬環境）、`.env.example`、`src/macro_cycle/`、`src/macro_cycle/fetchers/`、`tests/`、`data/logs/.gitkeep`、`pyproject.toml`、`tests/conftest.py`、`tests/test_smoke.py`、`.githooks/pre-push`、`.github/workflows/tests.yml`、`README.md`；`git config --local core.hooksPath .githooks`；`pytest`；`git push origin HEAD:main`（測試 hook）
+- 關鍵結果：
+  - `pytest`：2 passed
+  - pre-push hook 擋下推送 main（dry-run 與實際推送皆 exit=1，遠端無任何 ref 被建立）
+  - staged diff 掃描：無金鑰字串，`KEY.env` 的實際值未出現在 diff 中
+  - 遠端 repo 目前為空（`git ls-remote origin` 無任何 ref），沒有 `main` 可作為 PR base
+- 與本文件或 docs/DESIGN.md 是否衝突：
+  - `docs/DESIGN.md` 不存在；設計文件目前位於 repo 根目錄，檔名為「總體經濟衰退預警系統 設計文件 v0.1.md」，本輪未移動、未提交
+  - 金鑰檔實際名稱為 `KEY.env`，本文件規定為 `.env`；本輪已在 `.gitignore` 加入 `KEY.env` 與 `*.env`，未改名
+  - 遠端沒有 `main`，與「開 PR 到 main」的前提矛盾（Git 規則 6），已停手待使用者決定
+- 建議的下一步：由使用者決定如何在遠端建立 `main`（例如由使用者自行推送一個初始 commit），之後再推送 `round0-scaffold` 並開 PR；由使用者把設計文件移到 `docs/DESIGN.md`；考慮把 `KEY.env` 改名為 `.env`
+
+### [待確認] 2026-12-09 14:22 第 0 輪（續）：接上 main 與本輪修正
+- 執行的指令：`git fetch origin`；`git switch -c main --track origin/main`；`git rebase --onto origin/main --root round0-scaffold`；`mv docsDESIGN.md docs/DESIGN.md`（使用者授權）；`git add docs/DESIGN.md`；`.gitignore` 移除 `KEY.env`；`git check-ignore -v data/logs/test.md`；`git ls-files data`
+- 關鍵結果：
+  - `main` 的建立方式：使用者在 GitHub 網頁建立初始 commit `42ccec6`（只新增 `.gitattributes`，內容 `* text=auto`），沒有繞過 pre-push hook
+  - rebase 無衝突；round0-scaffold 原本的 2 個 commit 改接在 `42ccec6` 之後（`464eb1f`→`0c710e4`、`1b20bec`→`ff0d369`）
+  - 使用者搬移設計文件時，檔案實際落在根目錄的 `docsDESIGN.md`（路徑分隔符遺失）；經使用者授權改搬到 `docs/DESIGN.md`，內容未修改，SHA256 = `bb7863b151f0c338e489725b4dc0c0371457744e6ad2922c08543683ea3b8434`（搬移前後相同）
+  - `.gitignore` 移除 `KEY.env` 這一條，保留 `.env` 與 `*.env`；`git check-ignore -v .env` → `.gitignore:3:*.env`
+  - data 規則驗證：`data/logs/test.md` 被 `.gitignore:8:data/logs/*` 忽略；`git ls-files data` 只有 `data/logs/.gitkeep`；test.md 已刪除
+- 與本文件或 docs/DESIGN.md 是否衝突：無（上一則日誌提到的 `KEY.env` 與 `docs/DESIGN.md` 兩項不一致已解決）
+- 建議的下一步：使用者審核並 merge 第 0 輪 PR；之後依本文件「目前階段」進入第 1 階段（資料層）
+
+### [待確認] 2026-12-09 14:29 第 0 輪（續）：推送因缺少 workflow 權限被擋，調整後重新推送
+- 執行的指令：`git push -u origin round0-scaffold`（第一次被拒）；使用者調整 PAT 後：`git ls-remote origin`、`git rev-parse --short round0-scaffold`、`git push -u origin round0-scaffold`、`gh pr create --base main --head round0-scaffold`、`gh pr checks 1 --watch`
+- 關鍵結果：
+  - 第一次推送被 GitHub 拒絕：`refusing to allow a Personal Access Token to create or update workflow .github/workflows/tests.yml without workflow scope`；當時遠端沒有任何變動（`ls-remote` 只有 main `42ccec6`）
+  - 使用者在 fine-grained PAT 加上 Workflows: Read and write 權限
+  - 重新推送前確認：遠端仍只有 main `42ccec6`，本機 round0-scaffold 頂端為 `a2d2f8f`
+  - 重新推送成功，開立 PR #1（round0-scaffold → main）：https://github.com/Marslienwork/Macro-Cycle-Monitor/pull/1
+  - `a2d2f8f` 的 GitHub Actions：4 項全部 pass（pytest 3.11 ×2、3.12 ×2；push 與 pull_request 事件各觸發一次）
+  - 14:22 條目寫於推送之前，未記錄推送被擋的經過，由本條補記
+- 與本文件或 docs/DESIGN.md 是否衝突：無
+- 建議的下一步：使用者審核並 merge PR #1；之後進入第 1 階段（資料層）。可考慮把 workflow 的 push 觸發限制為 main，避免 PR 分支重複執行（需使用者決定）
+
+### [待確認] 2026-12-09 14:38 第 0 輪（續）：修正 CI 重複觸發
+- 執行的指令：修改 `.github/workflows/tests.yml` 觸發條件（`push` 加上 `branches: [main]`）；穩定章節 SHA256 比對；commit 並推送到 round0-scaffold（PR #1）
+- 關鍵結果：
+  - 只改一行：`push:` 下新增 `branches: [main]`；`pull_request:` 維持不變；Python 版本矩陣（3.11、3.12）與其他內容未動
+  - 修正前：PR 分支每次推送觸發 push 與 pull_request 兩個事件，共 4 個 job（`a2d2f8f`、`853d049` 皆如此）
+  - 預期修正後：PR 分支的新 commit 只觸發 pull_request 事件，共 2 個 job；merge 進 main 時由 push 事件觸發
+- 與本文件或 docs/DESIGN.md 是否衝突：無
+- 建議的下一步：使用者審核並 merge PR #1；之後進入第 1 階段（資料層）
+
+### [待確認] 2026-12-09 14:45 第 0 輪（續）：CI 改為只測本機 Python 版本
+- 執行的指令：`python --version`（Python 3.14.2，高於 `requires-python = ">=3.11"` 下限）；新增 `.python-version`（內容 `3.14`）；修改 `.github/workflows/tests.yml`；穩定章節 SHA256 比對；`pytest`；commit 並推送到 round0-scaffold（PR #1）
+- 關鍵結果：
+  - `tests.yml`：移除 `strategy.matrix`（原為 3.11、3.12），`actions/setup-python` 改用 `python-version-file: '.python-version'`；觸發條件與其他步驟未動
+  - 預期 PR 分支的新 commit 只觸發 1 次 pull_request、1 個 job
+  - 移除矩陣後，job 名稱只顯示 `pytest`，不再帶版本號；CI 實際使用的版本以 setup-python 步驟的 log 為準
+  - **本機升級 Python 時須同步修改 `.python-version`**
+- 與本文件或 docs/DESIGN.md 是否衝突：無
+- 建議的下一步：使用者審核並 merge PR #1；之後進入第 1 階段（資料層）

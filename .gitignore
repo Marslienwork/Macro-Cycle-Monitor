@@ -1,0 +1,28 @@
+# Secrets (never commit)
+.env
+*.env
+
+# Data and scratch output (not version-controlled; only .gitkeep placeholders tracked)
+data/*
+!data/logs/
+data/logs/*
+!data/logs/.gitkeep
+_scratch/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
