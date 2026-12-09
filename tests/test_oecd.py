@@ -9,19 +9,29 @@ import pytest
 
 from macro_cycle.fetchers import oecd
 from macro_cycle.schema import COLUMNS, FetchError
+from macro_cycle.series_specs import specs_for
 
 FIX = Path(__file__).parent / "fixtures"
 FETCHED_AT = "2026-12-09T06:00:00+00:00"
-AREAS = {"USA": "OECD_CLI_USA", "CHN": "OECD_CLI_CHN", "G7": "OECD_CLI_G7", "OECD": "OECD_CLI_OECD"}
+AREAS = {"USA": "OECD_CLI_USA", "CHN": "OECD_CLI_CHN", "G7": "OECD_CLI_G7"}
 
 
 def sample_text():
     return (FIX / "oecd_cli_sample.csv").read_text(encoding="utf-8")
 
 
+def test_configured_areas_are_usa_chn_g7():
+    assert {s.source_key: s.series_id for s in specs_for("OECD")} == AREAS
+
+
 def test_build_url_queries_all_areas_in_one_request():
-    url = oecd.build_url(["USA", "CHN", "G7", "OECD"])
-    assert url.endswith("/OECD.SDD.STES,DSD_STES@DF_CLI,4.1/USA+CHN+G7+OECD.M.LI...AA...H")
+    url = oecd.build_url(list(AREAS))
+    assert url.endswith("/OECD.SDD.STES,DSD_STES@DF_CLI,4.1/USA+CHN+G7.M.LI...AA...H")
+
+
+def test_cache_name_depends_on_area_set(tmp_path):
+    assert oecd.cache_file(tmp_path, ["USA", "CHN", "G7"]).name == "cli_CHN_G7_USA.csv"
+    assert oecd.cache_file(tmp_path, ["USA", "CHN", "G7"]) != oecd.cache_file(tmp_path, ["USA", "CHN", "G7", "OECD"])
 
 
 def test_parse_frames_sorted_with_missing_kept():
@@ -37,10 +47,11 @@ def test_parse_frames_sorted_with_missing_kept():
 
 
 def test_absent_area_is_explicit_error_not_substituted():
-    frames, errors = oecd.parse_cli_csv(sample_text(), AREAS, FETCHED_AT)
+    frames, errors = oecd.parse_cli_csv(sample_text(), {**AREAS, "OECD": "OECD_CLI_OECD"}, FETCHED_AT)
     assert "OECD_CLI_OECD" not in frames
     assert isinstance(errors["OECD_CLI_OECD"], FetchError)
     assert "not present" in errors["OECD_CLI_OECD"].message
+    assert set(frames) == {"OECD_CLI_USA", "OECD_CLI_CHN", "OECD_CLI_G7"}
 
 
 def test_missing_columns_raise():

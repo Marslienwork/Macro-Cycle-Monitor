@@ -40,7 +40,7 @@ _OECD = [
     SeriesSpec("OECD_CLI_USA", "OECD", "OECD CLI, amplitude adjusted - United States", "index (long-term avg = 100)", 80.0, 120.0, source_key="USA"),
     SeriesSpec("OECD_CLI_CHN", "OECD", "OECD CLI, amplitude adjusted - China", "index (long-term avg = 100)", 80.0, 120.0, source_key="CHN"),
     SeriesSpec("OECD_CLI_G7", "OECD", "OECD CLI, amplitude adjusted - G7", "index (long-term avg = 100)", 80.0, 120.0, source_key="G7"),
-    SeriesSpec("OECD_CLI_OECD", "OECD", "OECD CLI, amplitude adjusted - OECD total", "index (long-term avg = 100)", 80.0, 120.0, source_key="OECD"),
+    # OECD total is not available in DSD_STES@DF_CLI 4.1 (checked 2026-12-09); removed by user decision.
 ]
 
 _YAHOO = [

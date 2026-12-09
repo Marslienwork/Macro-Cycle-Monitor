@@ -51,9 +51,9 @@ def test_release_partial():
 
 def test_render_and_write_log(tmp_path):
     q = summarize(frame([20.0, 21.0]), ALL_SPECS["^VIX"], date(2026, 12, 9))
-    text = render_log("2026-12-09_1400", FETCHED_AT, [q], [("OECD_CLI_OECD", "OECD", "area 'OECD' not present")], ["note"])
+    text = render_log("2026-12-09_1400", FETCHED_AT, [q], [("OECD_CLI_XYZ", "OECD", "area 'XYZ' not present")], ["note"])
     assert "| ^VIX | YAHOO | 2 |" in text
-    assert "OECD_CLI_OECD" in text and "抓取失敗" in text
+    assert "OECD_CLI_XYZ" in text and "抓取失敗" in text
     path = write_log(text, tmp_path / "logs", "2026-12-09_1400")
     assert path.name == "fetch_log_2026-12-09_1400.md"
     assert path.read_text(encoding="utf-8") == text
