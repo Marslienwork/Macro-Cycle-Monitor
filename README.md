@@ -13,3 +13,11 @@ pytest
 ```
 
 金鑰放在 repo 根目錄的 `.env`（不進版控），欄位見 `.env.example`。
+
+## 抓取資料（第 1 階段：資料層）
+
+```bash
+python -m macro_cycle.run_fetch
+```
+
+輸出長格式資料到 `data/raw/<source>_<YYYY-MM-DD_HHMM>.csv`，資料品質日誌到 `data/logs/fetch_log_<YYYY-MM-DD_HHMM>.md`（皆不進版控）。OECD 回應快取於 `data/cache/oecd/`（24 小時內重用）。
