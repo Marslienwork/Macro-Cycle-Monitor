@@ -142,3 +142,13 @@
   - 預期修正後：PR 分支的新 commit 只觸發 pull_request 事件，共 2 個 job；merge 進 main 時由 push 事件觸發
 - 與本文件或 docs/DESIGN.md 是否衝突：無
 - 建議的下一步：使用者審核並 merge PR #1；之後進入第 1 階段（資料層）
+
+### [待確認] 2026-12-09 14:45 第 0 輪（續）：CI 改為只測本機 Python 版本
+- 執行的指令：`python --version`（Python 3.14.2，高於 `requires-python = ">=3.11"` 下限）；新增 `.python-version`（內容 `3.14`）；修改 `.github/workflows/tests.yml`；穩定章節 SHA256 比對；`pytest`；commit 並推送到 round0-scaffold（PR #1）
+- 關鍵結果：
+  - `tests.yml`：移除 `strategy.matrix`（原為 3.11、3.12），`actions/setup-python` 改用 `python-version-file: '.python-version'`；觸發條件與其他步驟未動
+  - 預期 PR 分支的新 commit 只觸發 1 次 pull_request、1 個 job
+  - 移除矩陣後，job 名稱只顯示 `pytest`，不再帶版本號；CI 實際使用的版本以 setup-python 步驟的 log 為準
+  - **本機升級 Python 時須同步修改 `.python-version`**
+- 與本文件或 docs/DESIGN.md 是否衝突：無
+- 建議的下一步：使用者審核並 merge PR #1；之後進入第 1 階段（資料層）
