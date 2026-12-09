@@ -110,3 +110,14 @@
   - 金鑰檔實際名稱為 `KEY.env`，本文件規定為 `.env`；本輪已在 `.gitignore` 加入 `KEY.env` 與 `*.env`，未改名
   - 遠端沒有 `main`，與「開 PR 到 main」的前提矛盾（Git 規則 6），已停手待使用者決定
 - 建議的下一步：由使用者決定如何在遠端建立 `main`（例如由使用者自行推送一個初始 commit），之後再推送 `round0-scaffold` 並開 PR；由使用者把設計文件移到 `docs/DESIGN.md`；考慮把 `KEY.env` 改名為 `.env`
+
+### [待確認] 2026-12-09 14:22 第 0 輪（續）：接上 main 與本輪修正
+- 執行的指令：`git fetch origin`；`git switch -c main --track origin/main`；`git rebase --onto origin/main --root round0-scaffold`；`mv docsDESIGN.md docs/DESIGN.md`（使用者授權）；`git add docs/DESIGN.md`；`.gitignore` 移除 `KEY.env`；`git check-ignore -v data/logs/test.md`；`git ls-files data`
+- 關鍵結果：
+  - `main` 的建立方式：使用者在 GitHub 網頁建立初始 commit `42ccec6`（只新增 `.gitattributes`，內容 `* text=auto`），沒有繞過 pre-push hook
+  - rebase 無衝突；round0-scaffold 原本的 2 個 commit 改接在 `42ccec6` 之後（`464eb1f`→`0c710e4`、`1b20bec`→`ff0d369`）
+  - 使用者搬移設計文件時，檔案實際落在根目錄的 `docsDESIGN.md`（路徑分隔符遺失）；經使用者授權改搬到 `docs/DESIGN.md`，內容未修改，SHA256 = `bb7863b151f0c338e489725b4dc0c0371457744e6ad2922c08543683ea3b8434`（搬移前後相同）
+  - `.gitignore` 移除 `KEY.env` 這一條，保留 `.env` 與 `*.env`；`git check-ignore -v .env` → `.gitignore:3:*.env`
+  - data 規則驗證：`data/logs/test.md` 被 `.gitignore:8:data/logs/*` 忽略；`git ls-files data` 只有 `data/logs/.gitkeep`；test.md 已刪除
+- 與本文件或 docs/DESIGN.md 是否衝突：無（上一則日誌提到的 `KEY.env` 與 `docs/DESIGN.md` 兩項不一致已解決）
+- 建議的下一步：使用者審核並 merge 第 0 輪 PR；之後依本文件「目前階段」進入第 1 階段（資料層）
