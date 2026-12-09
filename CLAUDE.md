@@ -97,3 +97,16 @@
 - 與本文件或 docs/DESIGN.md 是否衝突：（沒有就寫「無」）
 - 建議的下一步：
 ```
+
+### [待確認] 2026-12-09 13:57 第 0 輪：repo 骨架（round0-scaffold）
+- 執行的指令：`git checkout -b round0-scaffold`；建立 `.gitignore`（含 `.env`、`*.env`、`KEY.env`、`data/*`、`_scratch/`、快取與虛擬環境）、`.env.example`、`src/macro_cycle/`、`src/macro_cycle/fetchers/`、`tests/`、`data/logs/.gitkeep`、`pyproject.toml`、`tests/conftest.py`、`tests/test_smoke.py`、`.githooks/pre-push`、`.github/workflows/tests.yml`、`README.md`；`git config --local core.hooksPath .githooks`；`pytest`；`git push origin HEAD:main`（測試 hook）
+- 關鍵結果：
+  - `pytest`：2 passed
+  - pre-push hook 擋下推送 main（dry-run 與實際推送皆 exit=1，遠端無任何 ref 被建立）
+  - staged diff 掃描：無金鑰字串，`KEY.env` 的實際值未出現在 diff 中
+  - 遠端 repo 目前為空（`git ls-remote origin` 無任何 ref），沒有 `main` 可作為 PR base
+- 與本文件或 docs/DESIGN.md 是否衝突：
+  - `docs/DESIGN.md` 不存在；設計文件目前位於 repo 根目錄，檔名為「總體經濟衰退預警系統 設計文件 v0.1.md」，本輪未移動、未提交
+  - 金鑰檔實際名稱為 `KEY.env`，本文件規定為 `.env`；本輪已在 `.gitignore` 加入 `KEY.env` 與 `*.env`，未改名
+  - 遠端沒有 `main`，與「開 PR 到 main」的前提矛盾（Git 規則 6），已停手待使用者決定
+- 建議的下一步：由使用者決定如何在遠端建立 `main`（例如由使用者自行推送一個初始 commit），之後再推送 `round0-scaffold` 並開 PR；由使用者把設計文件移到 `docs/DESIGN.md`；考慮把 `KEY.env` 改名為 `.env`
