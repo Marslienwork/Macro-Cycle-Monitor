@@ -8,9 +8,11 @@
 ## 開發
 
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[dev]" -c constraints.txt
 pytest
 ```
+
+升級套件時須同步修改 `constraints.txt`（直接相依套件的精確版本，CI 依此安裝）。
 
 金鑰放在 repo 根目錄的 `.env`（不進版控），欄位見 `.env.example`。
 

@@ -19,8 +19,8 @@
 
 | 階段 | 內容 | 狀態 |
 |---|---|---|
-| 0 | Repo 骨架：結構、測試、CI、安全設定 | 進行中 |
-| 1 | 資料層：抓取模組與資料品質日誌 | 未開始 |
+| 0 | Repo 骨架：結構、測試、CI、安全設定 | 已完成（PR #1） |
+| 1 | 資料層：抓取模組與資料品質日誌 | 進行中（1A 已完成：PR #2） |
 | 2 | 計算層：長期百分位、方向統一、階段亮燈、警示廣度、衰退機率 | 未開始 |
 | 3 | 歷史回放與指標紀錄卡驗證 | 未開始 |
 | 4 | 呈現層：儀表板、週報、每日例外通知 | 未開始 |
@@ -177,3 +177,12 @@
   - pytest：36 passed；穩定章節 SHA256 仍為 `945a8e3b…f572c`
 - 與本文件或 docs/DESIGN.md 是否衝突：DESIGN.md「指標清單」仍寫「OECD 綜合領先指標（G7／OECD 合計）」與「HYG／IEF 比值」，程式已改為只有 G7、並存含股息調整價格；DESIGN.md 未修改，待使用者更新
 - 建議的下一步：使用者審核並 merge PR #2；視需要更新 DESIGN.md 指標清單
+
+### [待確認] 2026-12-10 07:59 第 1B 輪：鎖定套件版本、同步設計文件、更新階段表
+- 執行的指令：`gh pr list --state merged`（PR #2 已 merge）；`gh run list --branch main --limit 1`（push success，`a8ebe63`）；`git switch main`、`git pull --ff-only`；`git switch -c round1b-lock-and-design`；`pip show`；建立 `constraints.txt`；`cp _scratch/DESIGN.md docs/DESIGN.md`；修改 CLAUDE.md 階段表兩行（使用者授權）；`pytest`；開 PR
+- 關鍵結果：
+  - `constraints.txt`（取自 `pip show`，非 `pip freeze`）：pandas==3.0.0、requests==2.32.5、python-dotenv==1.2.2、yfinance==1.1.0、pytest==9.1.1；CI 安裝步驟改為 `pip install -e ".[dev]" -c constraints.txt`；README 註明升級時須同步修改
+  - docs/DESIGN.md 由 `_scratch/DESIGN.md` 覆蓋：舊版 SHA256（已提交內容，LF）`bb7863b1…8434`，Windows 工作目錄 CRLF 版本 `91af247f…00cd`；新版 `58ce8d17…99ed`；31 insertions、30 deletions；新版含「OECD 綜合領先指標（G7）」與「含股息調整」
+  - CLAUDE.md 階段表：階段 0 改為「已完成（PR #1）」、階段 1 改為「進行中（1A 已完成：PR #2）」；穩定章節 SHA256 由 `945a8e3b…f572c` 變為 `0430fd2a…cfe6`（與使用者給定值相符），之後各輪以此為準
+- 與本文件或 docs/DESIGN.md 是否衝突：無。新版 DESIGN.md 標準化規則 6–8（假設發布延遲、排除抓取當天價格）屬計算層，本輪未實作
+- 建議的下一步：使用者審核並 merge 本輪 PR；之後進行 1C／1D（其餘資料來源）
