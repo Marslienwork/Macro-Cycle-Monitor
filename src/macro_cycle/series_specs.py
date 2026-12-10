@@ -96,7 +96,17 @@ _MOEA = [
                500.0, 400000.0, source_key="外銷訂單金額"),
 ]
 
-_TW_SPECS = [*_MOEA]
+# Taiwan NDC business-cycle monitoring indicator. The composite score sums 9 components scored
+# 1..5 each, so it is bounded by construction to [9, 45] (observed 1984-01..2026-10: 9..42).
+# The light is stored as a numeric code 藍=1, 黃藍=2, 綠=3, 黃紅=4, 紅=5.
+_NDC = [
+    SeriesSpec("NDC_SIGNAL_SCORE", "NDC", "Taiwan NDC monitoring indicator, composite score (monthly)", "score (9 components x 1-5)",
+               9.0, 45.0, source_key="景氣對策信號綜合分數"),
+    SeriesSpec("NDC_SIGNAL_LIGHT", "NDC", "Taiwan NDC monitoring indicator light, coded 藍=1 黃藍=2 綠=3 黃紅=4 紅=5 (monthly)",
+               "code 1-5", 1.0, 5.0, source_key="景氣對策信號"),
+]
+
+_TW_SPECS = [*_MOEA, *_NDC]
 
 ALL_SPECS: dict[str, SeriesSpec] = {s.series_id: s for s in (*_FRED, *_OECD, *_YAHOO, *_FRB, *_TW_SPECS)}
 

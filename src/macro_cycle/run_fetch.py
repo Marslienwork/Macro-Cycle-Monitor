@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 from dotenv import dotenv_values
 
-from macro_cycle.fetchers import frb_ebp, fred, moea, oecd, yahoo
+from macro_cycle.fetchers import frb_ebp, fred, moea, ndc, oecd, yahoo
 from macro_cycle.quality import SeriesQuality, render_log, summarize, write_log
 from macro_cycle.schema import COLUMNS, FetchError
 from macro_cycle.series_specs import specs_for
@@ -40,7 +40,7 @@ def run(repo_root: Path) -> int:
     errors: list[tuple[str, str, str]] = []
     series_notes: dict[str, list[str]] = {}
     run_notes: list[str] = []
-    frames: dict[str, list[pd.DataFrame]] = {"FRED": [], "OECD": [], "FRB": [], "MOEA": [], "YAHOO": []}
+    frames: dict[str, list[pd.DataFrame]] = {"FRED": [], "OECD": [], "FRB": [], "MOEA": [], "NDC": [], "YAHOO": []}
 
     def record_error(err: FetchError) -> None:
         errors.append((err.series_id, err.source, err.message))
@@ -135,6 +135,28 @@ def run(repo_root: Path) -> int:
         frames["MOEA"].append(frame)
         results.append(summarize(frame, spec, today))
         print(f"ok   MOEA  {spec.series_id}: {len(frame)} rows")
+
+    # ---- B4. Taiwan NDC monitoring indicator (URL resolved via data.gov.tw API) -------
+    ndc_specs = specs_for("NDC")
+    ndc_map = {s.key: s.series_id for s in ndc_specs}
+    try:
+        ndc_resp = ndc.fetch_zip()
+        ndc_frames, ndc_errors = ndc.parse_zip(ndc_resp.content, ndc_map, fetched_at)
+        run_notes.append(
+            f"NDC（景氣對策信號）：由 {ndc.DATASET_API_URL} 取得下載網址 {ndc_resp.download_url}；"
+            f"ZIP 內「{ndc.MEMBER}」時間 {ndc_resp.member_time}；燈號代碼 藍=1、黃藍=2、綠=3、黃紅=4、紅=5（去除前後空白後轉換）；"
+            "「-」佔位視為缺值；來源每月回溯修正歷史，未提供發布日，release_date 留空。"
+        )
+    except FetchError as err:
+        ndc_frames, ndc_errors = {}, {s.series_id: FetchError("NDC", s.series_id, err.message) for s in ndc_specs}
+    for spec in ndc_specs:
+        if spec.series_id in ndc_errors:
+            record_error(ndc_errors[spec.series_id])
+            continue
+        frame = ndc_frames[spec.series_id]
+        frames["NDC"].append(frame)
+        results.append(summarize(frame, spec, today))
+        print(f"ok   NDC   {spec.series_id}: {len(frame)} rows")
 
     # ---- C. Yahoo Finance -----------------------------------------------------------
     yahoo_specs = specs_for("YAHOO")
