@@ -197,3 +197,18 @@
   - 未修改 src/、tests/、CI
 - 與本文件或 docs/DESIGN.md 是否衝突：DESIGN.md「製造業新訂單」門檻為「低於 50 且下滑」（ISM 尺度）；費城聯準會為擴散指數（0 為分界），若取代 ISM 門檻需改。DESIGN.md 未修改
 - 建議的下一步：使用者決定研究文件「需要使用者決定的事項」4 項（ISM 替代、中國 PMI 歷史取得方式、韓國金鑰與半導體定義、World Bank 網址處理）；審核並 merge 本輪 PR
+
+### [待確認] 2026-12-10 10:17 第 1D-1 輪：新增結構化資料來源（區域聯準會新訂單、EBP、OECD 中國企業信心）
+- 執行的指令：`gh pr list --state merged`（PR #4 已 merge）；`gh run list --branch main --limit 1`（push success，`babf5e5`）；`git switch main`、`git pull --ff-only`；`git switch -c round1d1-structured-sources`；`git show HEAD:CLAUDE.md` 穩定章節 SHA256 = `0430fd2a…cfe6`；OECD 唯讀查詢 2 次（中國 BCICP 查詢鍵 1 次、dataflow 中繼資料 1 次）；聯準會 CSV 與 FEDS Notes 說明頁各 1 次；修改 `series_specs.py`、`fetchers/oecd.py`、`run_fetch.py`，新增 `fetchers/frb_ebp.py` 與測試；`python -m macro_cycle.run_fetch`；`pytest`
+- 關鍵結果：
+  - 完整抓取（10:16）：成功 27（21＋新增 6）、失敗 0、檢查未通過 0；本輪 OECD API 共呼叫 3 次（探查 1、中繼資料 1、正式 1，新快取 `cli_BCICP+LI_CHN_G7_USA.csv`）
+  - 新增序列：NOCDFSA066MSFRBPHI（1968-05～2026-11，703 筆，實際值 −69.9～56.2）、NOCDISA066MSFRBNY（2001-07～2026-11，305 筆，−68.8～42.0）、OECD_BCI_CHN（2000-02～2026-10，321 筆，91.9～105.4）、GZ_SPREAD／EBP／EBP_RECESSION_PROB（1973-01～2026-10，各 646 筆）
+  - EBP CSV 欄位：`date, gz_spread, ebp, est_prob`；來源未標示單位，依數值推定 GZ_SPREAD、EBP 為百分點、est_prob 為 0–1 機率（FEDS Notes：未來 12 個月進入衰退的機率）；來源無發布日，release_date 留空並寫入日誌；FEDS Notes 說明「整段 EBP 歷史每月可能修正」，每月第 4 個營業日 10:00 後更新
+  - OECD 中繼資料對 BCICP 只有名稱「Composite business confidence」，無說明欄；dataflow 說明僅提到「standardised business and consumer confidence indicators」，未記載中國 BCICP 的編製來源
+  - pytest：51 passed
+- 與本文件或 docs/DESIGN.md 是否衝突：
+  - DESIGN.md「製造業新訂單」門檻為「低於 50 且下滑」（ISM 尺度）；區域聯準會為擴散指數，分界為 0
+  - DESIGN.md 標準化規則 5 要求回放只用發布日前的值；EBP 無發布日且整段歷史每月可能修正，現行抓取只保存最新版本
+  - OECD_BCI_CHN 為綜合企業信心指標，不是 DESIGN.md 階段③ 的「中國官方製造業 PMI 新訂單、新出口訂單」；GZ_SPREAD、EBP_RECESSION_PROB 不在 DESIGN.md 指標清單中（依指示一併保存）
+  - DESIGN.md 未修改
+- 建議的下一步：使用者審核並 merge 本輪 PR；決定上述 3 項不一致如何反映到 DESIGN.md
