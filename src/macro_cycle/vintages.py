@@ -2,7 +2,8 @@
 
 Layout: data/raw/vintages/<source>/<stem>_<YYYY-MM-DD>.<ext>
 - A download is saved only if its SHA256 differs from the most recent archived file with the
-  same stem; otherwise nothing is written and the result is "unchanged".
+  same stem; otherwise nothing is written and the result is "unchanged". A source may pass its
+  own comparator instead (Yahoo: content comparison with a tolerance on Adj Close).
 - A changed file on a day that already has one is saved as <stem>_<date>_<HHMM>.<ext>,
   so no earlier download is ever overwritten. Nothing here deletes files.
 """
@@ -12,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import re
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +25,7 @@ class VintageResult:
     status: str  # "saved" or "unchanged"
     path: Path  # file written, or the identical existing file
     sha256: str
+    by_content: bool = False  # "unchanged" decided by a comparator although bytes differ
 
 
 def safe_stem(name: str) -> str:
@@ -40,12 +43,18 @@ def latest(vintage_dir: Path, stem: str, ext: str) -> Path | None:
     return files[-1] if files else None  # names sort chronologically ('.' < '_')
 
 
-def save(content: bytes, vintage_dir: Path, stem: str, ext: str, download_date: str, time_label: str) -> VintageResult:
+def save(content: bytes, vintage_dir: Path, stem: str, ext: str, download_date: str, time_label: str,
+         same: Callable[[bytes, bytes], bool] | None = None) -> VintageResult:
+    """`same(previous, new)` decides "unchanged" when given; default is SHA256 equality."""
     vintage_dir = Path(vintage_dir)
     digest = sha256_bytes(content)
     prev = latest(vintage_dir, stem, ext)
-    if prev is not None and sha256_bytes(prev.read_bytes()) == digest:
-        return VintageResult("unchanged", prev, digest)
+    if prev is not None:
+        prev_bytes = prev.read_bytes()
+        if sha256_bytes(prev_bytes) == digest:
+            return VintageResult("unchanged", prev, digest)
+        if same is not None and same(prev_bytes, content):
+            return VintageResult("unchanged", prev, digest, by_content=True)
     vintage_dir.mkdir(parents=True, exist_ok=True)
     path = vintage_dir / f"{stem}_{download_date}.{ext}"
     if path.exists():

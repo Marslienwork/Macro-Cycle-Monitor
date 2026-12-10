@@ -53,13 +53,18 @@ def run(repo_root: Path) -> int:
     vintage_notes: list[str] = []
     download_date, time_label = now_local.strftime("%Y-%m-%d"), now_local.strftime("%H%M")
 
-    def archive(source_dir: str, stem: str, ext: str, content: bytes) -> None:
-        r = vintages.save(content, vintage_root / source_dir, stem, ext, download_date, time_label)
+    def archive(source_dir: str, stem: str, ext: str, content: bytes, same=None) -> None:
+        r = vintages.save(content, vintage_root / source_dir, stem, ext, download_date, time_label, same=same)
         rel = r.path.relative_to(repo_root).as_posix()
-        vintage_notes.append(
-            f"{source_dir}/{stem}：已另存 {rel}（sha256 {r.sha256[:12]}…）" if r.status == "saved"
-            else f"{source_dir}/{stem}：未變更（與最近一份 {rel} 相同，sha256 {r.sha256[:12]}…）"
-        )
+        if r.status == "saved":
+            vintage_notes.append(f"{source_dir}/{stem}：已另存 {rel}（sha256 {r.sha256[:12]}…）")
+        elif r.by_content:
+            vintage_notes.append(
+                f"{source_dir}/{stem}：未變更（內容比對：與最近一份 {rel} 的 OHLC、Volume 完全相同，"
+                f"Adj Close 相對差異 ≤ {yahoo.ADJ_CLOSE_RTOL:g}；位元組不同，未另存）"
+            )
+        else:
+            vintage_notes.append(f"{source_dir}/{stem}：未變更（與最近一份 {rel} 相同，sha256 {r.sha256[:12]}…）")
 
     # ---- A. FRED ------------------------------------------------------------------
     base_years = BaseYearRegistry(data_dir / "index_base_years.json")
@@ -225,7 +230,7 @@ def run(repo_root: Path) -> int:
         try:
             hist = yahoo.fetch_history(spec.series_id, spec.key)
             if hist is not None and not hist.empty:
-                archive("yahoo", vintages.safe_stem(spec.key), "csv", yahoo.history_to_csv_bytes(hist))
+                archive("yahoo", vintages.safe_stem(spec.key), "csv", yahoo.history_to_csv_bytes(hist), same=yahoo.same_table)
             frame = yahoo.parse_history(hist, spec.series_id, fetched_at, spec.price_field)
         except FetchError as err:
             record_error(err)

@@ -57,6 +57,42 @@ def history_to_csv_bytes(hist: pd.DataFrame) -> bytes:
     return hist.to_csv(lineterminator="\n").encode("utf-8")
 
 
+EXACT_COLUMNS = ("Open", "High", "Low", "Close", "Volume")
+ADJ_CLOSE_RTOL = 1e-5
+
+
+def same_table(prev: bytes, new: bytes, rtol: float = ADJ_CLOSE_RTOL) -> bool:
+    """Content comparison of two archived history CSVs.
+
+    Unchanged when: same columns, same rows and dates; Open, High, Low, Close, Volume exactly
+    equal; Adj Close within relative difference rtol (Yahoo recomputes it with float noise on
+    every request). Any other column must be exactly equal. Unreadable input -> changed.
+    """
+    import io
+
+    import numpy as np
+
+    try:
+        a = pd.read_csv(io.BytesIO(prev), index_col=0, dtype={"Volume": "float64"})
+        b = pd.read_csv(io.BytesIO(new), index_col=0, dtype={"Volume": "float64"})
+    except Exception:
+        return False
+    if list(a.columns) != list(b.columns) or list(a.index) != list(b.index):
+        return False
+    if not all(c in a.columns for c in (*EXACT_COLUMNS, "Adj Close")):
+        return False
+    for col in a.columns:
+        x, y = a[col].to_numpy(dtype="float64"), b[col].to_numpy(dtype="float64")
+        both_nan = np.isnan(x) & np.isnan(y)
+        if col == "Adj Close":
+            ok = both_nan | (np.abs(x - y) <= rtol * np.abs(x))
+        else:
+            ok = both_nan | (x == y)
+        if not ok.all():
+            return False
+    return True
+
+
 def fetch_series(
     series_id: str,
     ticker: str,

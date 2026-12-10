@@ -75,3 +75,50 @@ def test_yahoo_table_csv_is_deterministic():
     hist = pd.DataFrame({"Close": [1.5, 2.25], "Adj Close": [1.4, 2.2], "Volume": [10, 20]}, index=idx)
     a, b = yahoo.history_to_csv_bytes(hist), yahoo.history_to_csv_bytes(hist.copy())
     assert a == b and a.startswith(b"Date,Close,Adj Close,Volume\n") and b"\r" not in a
+
+
+# ---- Yahoo content comparison -----------------------------------------------------------
+
+def _hist(close=(76.21, 76.34), adj=(30.764375686645508, 30.785015106201172), volume=(100, 200), dates=("2026-12-08", "2026-12-09")):
+    idx = pd.DatetimeIndex(list(dates), name="Date").tz_localize("America/New_York")
+    return pd.DataFrame({"Open": [76.0, 76.2], "High": [76.3, 76.4], "Low": [75.9, 76.1], "Close": list(close),
+                         "Adj Close": list(adj), "Volume": list(volume)}, index=idx)
+
+
+def test_yahoo_adj_close_float_noise_is_unchanged(tmp_path):
+    a = yahoo.history_to_csv_bytes(_hist())
+    b = yahoo.history_to_csv_bytes(_hist(adj=(30.764375686645508 * (1 + 2e-6), 30.785015106201172 * (1 - 2e-6))))
+    assert a != b and yahoo.same_table(a, b)
+    vintages.save(a, tmp_path, "HYG", "csv", "2026-12-10", "1534", same=yahoo.same_table)
+    r = vintages.save(b, tmp_path, "HYG", "csv", "2026-12-10", "1536", same=yahoo.same_table)
+    assert r.status == "unchanged" and r.by_content and [p.name for p in tmp_path.iterdir()] == ["HYG_2026-12-10.csv"]
+
+
+def test_yahoo_adj_close_beyond_tolerance_is_changed():
+    a = yahoo.history_to_csv_bytes(_hist())
+    b = yahoo.history_to_csv_bytes(_hist(adj=(30.764375686645508 * (1 + 2e-5), 30.785015106201172)))
+    assert not yahoo.same_table(a, b)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"close": (76.21, 76.3400001)},                 # any Close difference
+    {"volume": (100, 201)},                          # Volume difference
+    {"dates": ("2026-12-08", "2026-12-10")},         # different dates
+])
+def test_yahoo_other_differences_are_changed(tmp_path, kwargs):
+    a = yahoo.history_to_csv_bytes(_hist())
+    b = yahoo.history_to_csv_bytes(_hist(**kwargs))
+    assert not yahoo.same_table(a, b)
+    vintages.save(a, tmp_path, "X", "csv", "2026-12-10", "0900", same=yahoo.same_table)
+    assert vintages.save(b, tmp_path, "X", "csv", "2026-12-10", "0901", same=yahoo.same_table).status == "saved"
+
+
+def test_yahoo_extra_row_is_changed():
+    a = yahoo.history_to_csv_bytes(_hist())
+    b = yahoo.history_to_csv_bytes(pd.concat([_hist(), _hist(dates=("2026-12-10", "2026-12-11"))]))
+    assert not yahoo.same_table(a, b)
+
+
+def test_other_sources_still_sha256_only(tmp_path):
+    vintages.save(b"a\n", tmp_path, "b", "csv", "2026-12-10", "0900")
+    assert vintages.save(b"a \n", tmp_path, "b", "csv", "2026-12-10", "0901").status == "saved"
