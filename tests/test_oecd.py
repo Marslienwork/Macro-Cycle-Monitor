@@ -21,7 +21,44 @@ def sample_text():
 
 
 def test_configured_areas_are_usa_chn_g7():
-    assert {s.source_key: s.series_id for s in specs_for("OECD")} == AREAS
+    cli = {s.source_key: s.series_id for s in specs_for("OECD") if s.oecd_measure == "LI"}
+    assert cli == AREAS
+
+
+def test_configured_bci_is_china_only():
+    bci = [(s.source_key, s.series_id) for s in specs_for("OECD") if s.oecd_measure == "BCICP"]
+    assert bci == [("CHN", "OECD_BCI_CHN")]
+
+
+def test_combined_url_one_request_for_li_and_bcicp():
+    url = oecd.build_url(["CHN", "G7", "USA"], ["BCICP", "LI"])
+    assert url.endswith("/OECD.SDD.STES,DSD_STES@DF_CLI,4.1/CHN+G7+USA.M.BCICP+LI...AA...H")
+
+
+def test_cache_name_includes_measures_when_not_li_only(tmp_path):
+    li_only = oecd.cache_file(tmp_path, ["USA", "CHN", "G7"], ["LI"])
+    both = oecd.cache_file(tmp_path, ["USA", "CHN", "G7"], ["LI", "BCICP"])
+    assert li_only.name == "cli_CHN_G7_USA.csv"
+    assert both.name == "cli_BCICP+LI_CHN_G7_USA.csv"
+    assert li_only != both
+
+
+def test_parse_bcicp_by_area_and_measure_harmonised_only():
+    text = (FIX / "oecd_cli_bcicp_sample.csv").read_text(encoding="utf-8")
+    targets = {("USA", "LI"): "OECD_CLI_USA", ("CHN", "LI"): "OECD_CLI_CHN", ("CHN", "BCICP"): "OECD_BCI_CHN"}
+    frames, errors = oecd.parse_cli_csv(text, targets, FETCHED_AT)
+    assert not errors
+    bci = frames["OECD_BCI_CHN"]
+    assert list(bci["period"].dt.strftime("%Y-%m")) == ["2026-07", "2026-08", "2026-09", "2026-10"]
+    assert bci["value"].iloc[-1] == pytest.approx(98.27825)  # METHODOLOGY=N test row (55.0) excluded
+    assert (bci["series_id"] == "OECD_BCI_CHN").all() and bci["release_date"].isna().all()
+    # CLI rows for China are unaffected by the BCICP rows
+    assert list(frames["OECD_CLI_CHN"]["value"]) == [pytest.approx(100.12)]
+
+
+def test_missing_measure_is_explicit_error():
+    frames, errors = oecd.parse_cli_csv(sample_text(), {("CHN", "BCICP"): "OECD_BCI_CHN"}, FETCHED_AT)
+    assert "OECD_BCI_CHN" in errors and "measure 'BCICP'" in errors["OECD_BCI_CHN"].message
 
 
 def test_build_url_queries_all_areas_in_one_request():

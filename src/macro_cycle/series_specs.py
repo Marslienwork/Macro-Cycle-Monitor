@@ -13,7 +13,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class SeriesSpec:
     series_id: str
-    source: str  # "FRED" | "OECD" | "YAHOO"
+    source: str  # "FRED" | "OECD" | "YAHOO" | "FRB"
     description: str
     unit: str  # human-readable unit we expect the value to be in
     min_value: float
@@ -21,6 +21,7 @@ class SeriesSpec:
     expected_source_units: str | None = None  # FRED metadata "units" string, checked verbatim
     source_key: str | None = None  # identifier at the source when it differs from series_id
     price_field: str | None = None  # YAHOO only: "Close" or "Adj Close"
+    oecd_measure: str | None = None  # OECD only: SDMX MEASURE code ("LI", "BCICP")
 
     @property
     def key(self) -> str:
@@ -40,12 +41,22 @@ _FRED = [
     SeriesSpec("PAYEMS", "FRED", "Nonfarm payrolls (monthly)", "thousands of persons", 20_000.0, 250_000.0, "Thousands of Persons"),
     SeriesSpec("SAHMREALTIME", "FRED", "Real-time Sahm rule indicator (monthly)", "percentage points", -2.0, 12.0, "Percentage Points"),
     SeriesSpec("DEXUSAL", "FRED", "USD per AUD (daily)", "USD per AUD", 0.4, 1.6, "U.S. Dollars to One Australian Dollar"),
+    # Regional Fed manufacturing surveys: diffusion index = % reporting increase - % reporting
+    # decrease, so it is bounded by construction to [-100, 100]; 0 (not 50) is the dividing line.
+    SeriesSpec("NOCDFSA066MSFRBPHI", "FRED", "Philadelphia Fed manufacturing: current new orders, diffusion index, SA (monthly)",
+               "diffusion index", -100.0, 100.0, "Index"),
+    SeriesSpec("NOCDISA066MSFRBNY", "FRED", "NY Fed Empire State manufacturing: current new orders, diffusion index, SA (monthly)",
+               "diffusion index", -100.0, 100.0, "Index"),
 ]
 
 _OECD = [
-    SeriesSpec("OECD_CLI_USA", "OECD", "OECD CLI, amplitude adjusted - United States", "index (long-term avg = 100)", 80.0, 120.0, source_key="USA"),
-    SeriesSpec("OECD_CLI_CHN", "OECD", "OECD CLI, amplitude adjusted - China", "index (long-term avg = 100)", 80.0, 120.0, source_key="CHN"),
-    SeriesSpec("OECD_CLI_G7", "OECD", "OECD CLI, amplitude adjusted - G7", "index (long-term avg = 100)", 80.0, 120.0, source_key="G7"),
+    SeriesSpec("OECD_CLI_USA", "OECD", "OECD CLI, amplitude adjusted - United States", "index (long-term avg = 100)", 80.0, 120.0, source_key="USA", oecd_measure="LI"),
+    SeriesSpec("OECD_CLI_CHN", "OECD", "OECD CLI, amplitude adjusted - China", "index (long-term avg = 100)", 80.0, 120.0, source_key="CHN", oecd_measure="LI"),
+    SeriesSpec("OECD_CLI_G7", "OECD", "OECD CLI, amplitude adjusted - G7", "index (long-term avg = 100)", 80.0, 120.0, source_key="G7", oecd_measure="LI"),
+    # Composite business confidence, amplitude adjusted, OECD harmonised (same dataflow as the CLI).
+    # Same normalisation as the CLI (long-term average 100), so the same sanity band applies.
+    SeriesSpec("OECD_BCI_CHN", "OECD", "OECD composite business confidence (BCICP), amplitude adjusted - China",
+               "index (long-term avg = 100)", 80.0, 120.0, source_key="CHN", oecd_measure="BCICP"),
     # OECD total is not available in DSD_STES@DF_CLI 4.1 (checked 2026-12-09); removed by user decision.
 ]
 
@@ -64,7 +75,21 @@ _YAHOO = [
                10.0, 200.0, source_key="IEF", price_field="Adj Close"),
 ]
 
-ALL_SPECS: dict[str, SeriesSpec] = {s.series_id: s for s in (*_FRED, *_OECD, *_YAHOO)}
+# Federal Reserve Board: Gilchrist-Zakrajsek credit spread and excess bond premium (FEDS Notes CSV).
+# The source does not state units. Observed 1973-01..2026-10: gz_spread 0.56..7.84, ebp -1.07..3.42,
+# est_prob 0.014..0.9997 -> spreads are in percentage points (basis points would be 56..784) and the
+# recession probability is a fraction in [0, 1]. Bounds: spread must be positive; EBP allowed
+# roughly double its observed extremes; probability bounded by definition.
+_FRB = [
+    SeriesSpec("GZ_SPREAD", "FRB", "Gilchrist-Zakrajsek corporate credit spread (monthly)", "percentage points (inferred)",
+               0.0, 15.0, source_key="gz_spread"),
+    SeriesSpec("EBP", "FRB", "Excess bond premium (monthly)", "percentage points (inferred)",
+               -5.0, 10.0, source_key="ebp"),
+    SeriesSpec("EBP_RECESSION_PROB", "FRB", "Model-implied probability of US recession in the next 12 months (EBP model)",
+               "probability, fraction 0-1 (inferred)", 0.0, 1.0, source_key="est_prob"),
+]
+
+ALL_SPECS: dict[str, SeriesSpec] = {s.series_id: s for s in (*_FRED, *_OECD, *_YAHOO, *_FRB)}
 
 
 def specs_for(source: str) -> list[SeriesSpec]:
