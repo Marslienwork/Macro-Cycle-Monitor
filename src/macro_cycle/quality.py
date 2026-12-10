@@ -6,13 +6,16 @@ release-date availability, unit and range checks. No transformations.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
 import pandas as pd
 
-from macro_cycle.series_specs import SeriesSpec
+from macro_cycle.series_specs import INDEX_BASE_UNITS, SeriesSpec
+
+INDEX_BASE_RE = re.compile(r"^Index (\d{4})=100$")
 
 
 @dataclass
@@ -50,6 +53,10 @@ def range_check(values: pd.Series, spec: SeriesSpec) -> str:
 def unit_check(spec: SeriesSpec, source_units: str | None) -> str:
     if spec.expected_source_units is None:
         return "N/A"
+    if spec.expected_source_units == INDEX_BASE_UNITS:
+        if source_units is not None and INDEX_BASE_RE.match(source_units):
+            return "PASS"
+        return f"FAIL: source units '{source_units}' do not match ^Index \\d{{4}}=100$"
     if source_units == spec.expected_source_units:
         return "PASS"
     return f"FAIL: source units '{source_units}' != expected '{spec.expected_source_units}'"

@@ -18,10 +18,11 @@ import pandas as pd
 from dotenv import dotenv_values
 
 from macro_cycle import first_seen, source_config, vintages
+from macro_cycle.base_years import BaseYearRegistry
 from macro_cycle.fetchers import frb_ebp, fred, moea, ndc, oecd, worldbank, yahoo
 from macro_cycle.quality import SeriesQuality, render_log, summarize, write_log
 from macro_cycle.schema import COLUMNS, FetchError
-from macro_cycle.series_specs import specs_for
+from macro_cycle.series_specs import INDEX_BASE_UNITS, specs_for
 
 
 def _now() -> tuple[datetime, str, str]:
@@ -61,6 +62,7 @@ def run(repo_root: Path) -> int:
         )
 
     # ---- A. FRED ------------------------------------------------------------------
+    base_years = BaseYearRegistry(data_dir / "index_base_years.json")
     api_key = (dotenv_values(repo_root / ".env").get("FRED_API_KEY") or "").strip()
     try:
         client = fred.FredClient(api_key)
@@ -77,12 +79,20 @@ def run(repo_root: Path) -> int:
                 continue
             frames["FRED"].append(frame)
             results.append(summarize(frame, spec, today, source_units=meta.units))
+            if spec.expected_source_units == INDEX_BASE_UNITS:
+                notice = base_years.observe(spec.series_id, meta.units)
+                if notice:
+                    series_notes.setdefault(spec.series_id, []).append(notice)
+                    run_notes.append(f"{spec.series_id} {notice}（單位「{meta.units}」，不判定為失敗）")
+                    print(f"note {spec.series_id}: {notice}")
             series_notes.setdefault(spec.series_id, []).append(
                 f"FRED 頻率 {meta.frequency}、單位「{meta.units}」、last_updated {meta.last_updated}、"
                 f"ALFRED vintage {info['vintage_count']} 個（最早 {info['first_vintage']}，"
                 f"initial-release 查詢 {info['release_requests']} 次）"
             )
             print(f"ok   FRED  {spec.series_id}: {len(frame)} rows")
+
+    base_years.save()
 
     # ---- B. OECD CLI dataflow (single request for all areas and measures, cached) -----
     oecd_specs = specs_for("OECD")

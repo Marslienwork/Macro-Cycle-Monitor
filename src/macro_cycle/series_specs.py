@@ -9,6 +9,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+# Marker for expected_source_units: the source unit must match ^Index \d{4}=100$ (any base year).
+INDEX_BASE_UNITS = "Index YYYY=100"
+
 
 @dataclass(frozen=True)
 class SeriesSpec:
@@ -37,7 +40,9 @@ _FRED = [
     SeriesSpec("BAMLH0A0HYM2", "FRED", "ICE BofA US High Yield OAS (daily)", "percent", 0.0, 25.0, "Percent"),
     SeriesSpec("ICSA", "FRED", "Initial jobless claims, SA (weekly)", "persons", 100_000, 7_000_000, "Number"),
     SeriesSpec("PERMIT", "FRED", "Building permits, SAAR (monthly)", "thousands of units", 300.0, 3_000.0, "Thousands of Units"),
-    SeriesSpec("INDPRO", "FRED", "Industrial production index (monthly)", "index 2017=100", 0.0, 200.0, "Index 2017=100"),
+    # Index series: any base year passes the unit check (FRED rebases, e.g. 2017=100 -> 2022=100);
+    # a base-year change is logged as a notice, see macro_cycle.base_years.
+    SeriesSpec("INDPRO", "FRED", "Industrial production index (monthly)", "index (base year per FRED units)", 0.0, 200.0, INDEX_BASE_UNITS),
     SeriesSpec("PAYEMS", "FRED", "Nonfarm payrolls (monthly)", "thousands of persons", 20_000.0, 250_000.0, "Thousands of Persons"),
     SeriesSpec("SAHMREALTIME", "FRED", "Real-time Sahm rule indicator (monthly)", "percentage points", -2.0, 12.0, "Percentage Points"),
     SeriesSpec("DEXUSAL", "FRED", "USD per AUD (daily)", "USD per AUD", 0.4, 1.6, "U.S. Dollars to One Australian Dollar"),
