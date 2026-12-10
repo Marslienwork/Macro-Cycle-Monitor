@@ -44,6 +44,55 @@ def parse_history(hist: pd.DataFrame, series_id: str, fetched_at: str, price_fie
     return make_frame(series_id, SOURCE, period, hist[price_field].to_numpy(), None, fetched_at)
 
 
+def fetch_history(series_id: str, ticker: str, history_fn: Callable[[str], pd.DataFrame] = default_history) -> pd.DataFrame:
+    """The table as downloaded (used for parsing and for the raw-content archive)."""
+    try:
+        return history_fn(ticker)
+    except Exception as exc:  # yfinance raises a variety of exception types
+        raise FetchError(SOURCE, series_id, f"{type(exc).__name__}: {exc}") from None
+
+
+def history_to_csv_bytes(hist: pd.DataFrame) -> bytes:
+    """Stand-in for a raw file: the downloaded table, all columns, as CSV."""
+    return hist.to_csv(lineterminator="\n").encode("utf-8")
+
+
+EXACT_COLUMNS = ("Open", "High", "Low", "Close", "Volume")
+ADJ_CLOSE_RTOL = 1e-5
+
+
+def same_table(prev: bytes, new: bytes, rtol: float = ADJ_CLOSE_RTOL) -> bool:
+    """Content comparison of two archived history CSVs.
+
+    Unchanged when: same columns, same rows and dates; Open, High, Low, Close, Volume exactly
+    equal; Adj Close within relative difference rtol (Yahoo recomputes it with float noise on
+    every request). Any other column must be exactly equal. Unreadable input -> changed.
+    """
+    import io
+
+    import numpy as np
+
+    try:
+        a = pd.read_csv(io.BytesIO(prev), index_col=0, dtype={"Volume": "float64"})
+        b = pd.read_csv(io.BytesIO(new), index_col=0, dtype={"Volume": "float64"})
+    except Exception:
+        return False
+    if list(a.columns) != list(b.columns) or list(a.index) != list(b.index):
+        return False
+    if not all(c in a.columns for c in (*EXACT_COLUMNS, "Adj Close")):
+        return False
+    for col in a.columns:
+        x, y = a[col].to_numpy(dtype="float64"), b[col].to_numpy(dtype="float64")
+        both_nan = np.isnan(x) & np.isnan(y)
+        if col == "Adj Close":
+            ok = both_nan | (np.abs(x - y) <= rtol * np.abs(x))
+        else:
+            ok = both_nan | (x == y)
+        if not ok.all():
+            return False
+    return True
+
+
 def fetch_series(
     series_id: str,
     ticker: str,
@@ -51,8 +100,4 @@ def fetch_series(
     fetched_at: str,
     history_fn: Callable[[str], pd.DataFrame] = default_history,
 ) -> pd.DataFrame:
-    try:
-        hist = history_fn(ticker)
-    except Exception as exc:  # yfinance raises a variety of exception types
-        raise FetchError(SOURCE, series_id, f"{type(exc).__name__}: {exc}") from None
-    return parse_history(hist, series_id, fetched_at, price_field)
+    return parse_history(fetch_history(series_id, ticker, history_fn), series_id, fetched_at, price_field)

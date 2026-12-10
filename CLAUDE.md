@@ -20,7 +20,7 @@
 | 階段 | 內容 | 狀態 |
 |---|---|---|
 | 0 | Repo 骨架：結構、測試、CI、安全設定 | 已完成（PR #1） |
-| 1 | 資料層：抓取模組與資料品質日誌 | 進行中（1A 已完成：PR #2） |
+| 1 | 資料層：抓取模組與資料品質日誌 | 已完成（1A–1E） |
 | 2 | 計算層：長期百分位、方向統一、階段亮燈、警示廣度、衰退機率 | 未開始 |
 | 3 | 歷史回放與指標紀錄卡驗證 | 未開始 |
 | 4 | 呈現層：儀表板、週報、每日例外通知 | 未開始 |
@@ -228,3 +228,34 @@
   - 國發會燈號以 1–5 數值代碼保存，屬類別資料，計算層若做百分位需另訂處理方式
   - DESIGN.md 未修改
 - 建議的下一步：使用者審核並 merge 本輪 PR；決定 NDC 等會回溯修正的來源是否也比照 EBP 保存原始檔
+
+### [待確認] 2026-12-10 15:39 第 1E 輪：資料層收尾（原始檔保存、first_seen 登記表、同步設計文件、階段表）
+- 執行的指令：`gh pr list --state merged`（PR #6 已 merge）；`gh run list --branch main --limit 1`（push success，`7060c74`）；`git switch main`、`git pull --ff-only`；`git switch -c round1e-data-layer-wrapup`；`git show HEAD:CLAUDE.md` 穩定章節 SHA256 = `0430fd2a…cfe6`；確認 `_scratch/DESIGN.md` 存在；新增 `vintages.py`、`first_seen.py` 與測試；`cp _scratch/DESIGN.md docs/DESIGN.md`；修改 CLAUDE.md 階段表一行（使用者授權）；`python -m macro_cycle.run_fetch` 兩次（15:34、15:36）；`pytest`
+- 關鍵結果：
+  - 原始檔保存：`data/raw/vintages/<來源>/<名稱>_<日期>.<副檔名>`，涵蓋 oecd、frb、moea、ndc、wb、yahoo（每個代號的下載資料表存成 CSV）；SHA256 與最近一份相同就不保存，日誌註明「未變更」；同日內容不同時加 `_HHMM`，不覆蓋、不刪除
+  - EBP 舊檔：`data/raw/ebp_vintages/ebp_2026-12-10.csv` 已複製到 `data/raw/vintages/frb/`，兩者 SHA256 相同（`caa16e06…`）；舊位置保留未刪
+  - first_seen：`data/first_seen.csv` 第一次建立 126,494 列（32 個序列，全部 initial_load=True）；只登記有值的期間；只以附加方式寫入
+  - first_seen 的 initial_load 判定：序列第一次進入登記表時標為 True。除了第一次建立，日後新增的序列也照此處理，避免整段歷史被當成真實發布觀測
+  - DESIGN.md：舊版（已提交）`58ce8d17…99ed` → 新版 `c519a323…dc1a`；24 insertions、13 deletions；新版含「自參考期間結束日起算」（第 108 行）與「第一次被抓到的日期」（第 122 行）
+  - 階段表：第 1 階段改為「已完成（1A–1E）」；穩定章節 SHA256 = `fee1d649…fd1c`（與指定值相符），之後各輪以此為準
+  - 第一次抓取（15:34）：成功 32、失敗 0、檢查未通過 0；原始檔已另存 11、未變更 1（EBP 與 1D-2 舊檔相同）；first_seen 建立
+  - 第二次抓取（15:36）：成功 32、失敗 0、**檢查未通過 1**；first_seen 新增 0 列；原始檔未變更 7、已另存 5
+  - 第二次的 INDPRO 單位檢查未通過：FRED 中繼資料單位在兩次之間由「Index 2017=100」變為「Index 2022=100」；兩次數值完全相同，last_updated 不變（2026-11-24）；本輪未修改設定
+  - 第二次的 Yahoo 另存 5 檔：GC=F、HG=F、DX-Y.NYB 是 2026-12-10 當日盤中值更新（夜盤交易中），屬於來源實際更新；HYG、IEF 是 Yahoo 每次重新計算 Adj Close，產生浮點雜訊（4,361／5,434 列不同，最大相對差約 2e-6），Close 與其他欄位相同
+  - pytest：107 passed
+- 與本文件或 docs/DESIGN.md 是否衝突：INDPRO 的單位設定（Index 2017=100）與 FRED 目前標示不符；其他無
+- 建議的下一步：使用者決定是否把 INDPRO 預期單位改為「Index 2022=100」（並確認數值是否隨之重新基期化）；決定 HYG／IEF 的 Adj Close 浮點雜訊是否要在雜湊前四捨五入，以免每次都另存；審核並 merge 本輪 PR
+
+### [待確認] 2026-12-10 16:13 第 1E 輪（續）：指數型序列單位檢查、Yahoo 原始檔內容比對
+- 執行的指令：確認分支 `round1e-data-layer-wrapup`、頂端 `3fe6b16`、工作目錄乾淨、PR #7 OPEN；修改 `series_specs.py`、`quality.py`、`run_fetch.py`、`vintages.py`、`fetchers/yahoo.py`，新增 `base_years.py` 與測試；commit `96e0b74`（補正 1）、`bc070da`（補正 2）；`python -m macro_cycle.run_fetch` 兩次（16:09、16:11）；`pytest`
+- 關鍵結果：
+  - 補正 1：INDPRO 的預期單位改為「Index YYYY=100」，FRED 單位符合 `^Index \d{4}=100$` 就通過；上一次的基期記錄在 `data/index_base_years.json`（不進版控）；基期改變時記一筆「注意：基期由 X 改為 Y」，不判定為失敗；找不到記錄時視為第一次
+  - 補正 2：Yahoo 原始檔改用內容比對判定「未變更」：列與日期相同，Open、High、Low、Close、Volume 完全相同，Adj Close 相對差異都在 1e-5 以內；其他來源維持 SHA256 比對
+  - 第一次抓取（16:09）：成功 32、失敗 0、檢查未通過 0；INDPRO 單位「Index 2017=100」，PASS；當時沒有記錄，視為第一次，未發出注意
+  - 第二次抓取（16:11）：成功 32、失敗 0、檢查未通過 0；INDPRO 單位「Index 2022=100」，PASS，日誌記「注意：基期由 2017 改為 2022」
+  - FRED 對 INDPRO 回傳的單位在請求之間來回切換：15:34 2017、15:36 2022、16:09 2017、16:11 2022；兩種情況的數值都相同，last_updated 都是 2026-11-24。若 FRED 繼續切換，每次切換都會產生一筆注意
+  - 原始檔（兩次都一樣）：未變更 9、已另存 3；HYG、IEF 判定為「未變更（內容比對）」；GC=F、HG=F、DX-Y.NYB 另存，差異只在 2026-12-10 當日那一列（夜盤交易更新，例如 GC=F 收盤 3786.0 → 3788.6）
+  - first_seen：兩次都新增 0 列
+  - pytest：121 passed
+- 與本文件或 docs/DESIGN.md 是否衝突：無
+- 建議的下一步：使用者審核並 merge PR #7；觀察 FRED 的 INDPRO 單位是否穩定為 2022；計算層需留意當日未收盤的 Yahoo 值（DESIGN.md 規則已排除抓取當天價格）
