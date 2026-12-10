@@ -259,3 +259,25 @@
   - pytest：121 passed
 - 與本文件或 docs/DESIGN.md 是否衝突：無
 - 建議的下一步：使用者審核並 merge PR #7；觀察 FRED 的 INDPRO 單位是否穩定為 2022；計算層需留意當日未收盤的 Yahoo 值（DESIGN.md 規則已排除抓取當天價格）
+
+### [待確認] 2026-12-10 16:26 第 2 輪（設計方案）：計算層設計方案
+- 執行的指令：`gh pr list --state merged`（PR #7 已 merge）；`gh run list --branch main --limit 1`（push success，`4cadaf0`）；`git switch main`、`git pull --ff-only`；`git switch -c round2-design-proposal`；`git show HEAD:CLAUDE.md` 穩定章節 SHA256 = `fee1d649…fd1c`；確認 `_scratch/DESIGN.md` 存在；`_scratch/round2_props.py`（只查看資料性質，未提交）；新增 `docs/design/round2_compute_proposal.md`；`cp _scratch/DESIGN.md docs/DESIGN.md`；`pytest`
+- 關鍵結果：
+  - 補報 1E 的 INDPRO：16:09 單位「Index 2017=100」，無注意；16:11 單位「Index 2022=100」，注意「基期由 2017 改為 2022」；兩次最新 3 期都是 2026-08 102.0644、2026-09 102.6785、2026-10 102.2421；全部 1,294 筆的期間、數值、發布日完全相同
+  - 方案共 10 節加 2 個附錄：
+    - 核心 16 項（美國視角 10、全球視角 6）、確認層 3、補充與對照 6
+    - 時點正確性：基準日每週五；可得日規則；排除執行當天的市場價格
+    - 擴展窗口 mid-rank 百分位，最短歷史 5 年
+    - 階段過半與分母規則、週期狀態判定順序
+    - probit 衰退機率（變數：殖利率曲線、EBP、初領失業金），標籤保守規則：USREC 只視為已知到基準日前 24 個月
+    - 矛盾規則 C1–C7、狀態檔 schema 1.0.0、模組與測試計畫
+    - 門檻總表 T1–T48，全部標「提議」
+    - 未決問題 14 項
+  - 未用任何衰退期表現挑選門檻；查看資料只限起訖、頻率、範圍、發布延遲（附錄 A）
+  - DESIGN.md：舊版 `c519a323…dc1a` → 新版 `9b2d6af1…e7a`（1 insertion、1 deletion），含「只用變化率，不用水準」（第 104 行）
+  - pytest：121 passed（未修改 src/、tests/）
+- 與本文件或 docs/DESIGN.md 是否衝突：
+  - DESIGN 的週期狀態表未定義 ③ 單獨、①③、②③ 三種組合；方案暫稱「實體先行轉弱」，待使用者決定
+  - DESIGN 的階段亮燈規則未提附加條件；方案對 DESIGN 中寫有「低於 100 且下滑」等條件的指標加上附加條件
+  - 衰退機率需要 USREC，資料層尚未抓取
+- 建議的下一步：使用者審核方案並回覆未決問題 14 項；資料層小修加入 USREC；之後依定案方案實作計算層
