@@ -17,7 +17,8 @@ from pathlib import Path
 import pandas as pd
 from dotenv import dotenv_values
 
-from macro_cycle.fetchers import frb_ebp, fred, moea, ndc, oecd, yahoo
+from macro_cycle import source_config
+from macro_cycle.fetchers import frb_ebp, fred, moea, ndc, oecd, worldbank, yahoo
 from macro_cycle.quality import SeriesQuality, render_log, summarize, write_log
 from macro_cycle.schema import COLUMNS, FetchError
 from macro_cycle.series_specs import specs_for
@@ -40,7 +41,7 @@ def run(repo_root: Path) -> int:
     errors: list[tuple[str, str, str]] = []
     series_notes: dict[str, list[str]] = {}
     run_notes: list[str] = []
-    frames: dict[str, list[pd.DataFrame]] = {"FRED": [], "OECD": [], "FRB": [], "MOEA": [], "NDC": [], "YAHOO": []}
+    frames: dict[str, list[pd.DataFrame]] = {"FRED": [], "OECD": [], "FRB": [], "MOEA": [], "NDC": [], "WB": [], "YAHOO": []}
 
     def record_error(err: FetchError) -> None:
         errors.append((err.series_id, err.source, err.message))
@@ -157,6 +158,32 @@ def run(repo_root: Path) -> int:
         frames["NDC"].append(frame)
         results.append(summarize(frame, spec, today))
         print(f"ok   NDC   {spec.series_id}: {len(frame)} rows")
+
+    # ---- B5. World Bank Pink Sheet monthly (link parsed from the official page) -------
+    wb_specs = specs_for("WB")
+    wb_map = {s.key: s.series_id for s in wb_specs}
+    try:
+        wb_resp = worldbank.fetch_xlsx(manual_url=source_config.WORLD_BANK_MONTHLY_XLSX_URL)
+        wb_frames, wb_errors, wb_units = worldbank.parse_xlsx(wb_resp.content, wb_map, fetched_at)
+        origin = (
+            "使用設定檔 source_config.WORLD_BANK_MONTHLY_XLSX_URL 的手動網址"
+            if wb_resp.url_origin == "manual"
+            else f"由官方頁面 {worldbank.PAGE_URL} 解析最新連結"
+        )
+        run_notes.append(
+            f"WB（Pink Sheet 月頻）：{origin}：{wb_resp.url}；Last-Modified {wb_resp.last_modified}；"
+            "欄位依標題名稱定位（" + "、".join(f"{k} {wb_units.get(v, '')}" for k, v in wb_map.items()) + "）；release_date 留空。"
+        )
+    except FetchError as err:
+        wb_frames, wb_errors, wb_units = {}, {s.series_id: FetchError("WB", s.series_id, err.message) for s in wb_specs}, {}
+    for spec in wb_specs:
+        if spec.series_id in wb_errors:
+            record_error(wb_errors[spec.series_id])
+            continue
+        frame = wb_frames[spec.series_id]
+        frames["WB"].append(frame)
+        results.append(summarize(frame, spec, today, source_units=wb_units.get(spec.series_id)))
+        print(f"ok   WB    {spec.series_id}: {len(frame)} rows")
 
     # ---- C. Yahoo Finance -----------------------------------------------------------
     yahoo_specs = specs_for("YAHOO")

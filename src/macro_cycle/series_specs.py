@@ -108,7 +108,18 @@ _NDC = [
 
 _TW_SPECS = [*_MOEA, *_NDC]
 
-ALL_SPECS: dict[str, SeriesSpec] = {s.series_id: s for s in (*_FRED, *_OECD, *_YAHOO, *_FRB, *_TW_SPECS)}
+# World Bank Pink Sheet, monthly averages in nominal USD. Columns are found by header name;
+# expected_source_units is the units row text under that header. Observed 1960-01..2026-11:
+# Copper 607..14,508 $/mt, Gold 35..5,020 $/troy oz. Bounds leave room on both sides
+# (gold was fixed at $35 under Bretton Woods, so the floor sits below that).
+_WB = [
+    SeriesSpec("WB_COPPER", "WB", "Copper, LME grade A, monthly average (World Bank Pink Sheet)", "$/mt",
+               200.0, 50000.0, "($/mt)", source_key="Copper"),
+    SeriesSpec("WB_GOLD", "WB", "Gold, monthly average (World Bank Pink Sheet)", "$/troy oz",
+               20.0, 20000.0, "($/troy oz)", source_key="Gold"),
+]
+
+ALL_SPECS: dict[str, SeriesSpec] = {s.series_id: s for s in (*_FRED, *_OECD, *_YAHOO, *_FRB, *_TW_SPECS, *_WB)}
 
 
 def specs_for(source: str) -> list[SeriesSpec]:
