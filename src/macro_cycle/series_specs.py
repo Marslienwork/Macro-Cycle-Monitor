@@ -13,7 +13,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class SeriesSpec:
     series_id: str
-    source: str  # "FRED" | "OECD" | "YAHOO" | "FRB"
+    source: str  # "FRED" | "OECD" | "YAHOO" | "FRB" | "MOEA" | "NDC" | "WB"
     description: str
     unit: str  # human-readable unit we expect the value to be in
     min_value: float
@@ -89,7 +89,37 @@ _FRB = [
                "probability, fraction 0-1 (inferred)", 0.0, 1.0, source_key="est_prob"),
 ]
 
-ALL_SPECS: dict[str, SeriesSpec] = {s.series_id: s for s in (*_FRED, *_OECD, *_YAHOO, *_FRB)}
+# Taiwan MOEA export orders (外銷訂單), nominal USD millions. Observed 1984-01..2026-10:
+# 2,279..123,820 (max 2026-10). Lower bound well below the 1984 level; upper bound ~3x the record.
+_MOEA = [
+    SeriesSpec("TW_EXPORT_ORDERS", "MOEA", "Taiwan export orders, total (monthly, nominal)", "百萬美元",
+               500.0, 400000.0, source_key="外銷訂單金額"),
+]
+
+# Taiwan NDC business-cycle monitoring indicator. The composite score sums 9 components scored
+# 1..5 each, so it is bounded by construction to [9, 45] (observed 1984-01..2026-10: 9..42).
+# The light is stored as a numeric code 藍=1, 黃藍=2, 綠=3, 黃紅=4, 紅=5.
+_NDC = [
+    SeriesSpec("NDC_SIGNAL_SCORE", "NDC", "Taiwan NDC monitoring indicator, composite score (monthly)", "score (9 components x 1-5)",
+               9.0, 45.0, source_key="景氣對策信號綜合分數"),
+    SeriesSpec("NDC_SIGNAL_LIGHT", "NDC", "Taiwan NDC monitoring indicator light, coded 藍=1 黃藍=2 綠=3 黃紅=4 紅=5 (monthly)",
+               "code 1-5", 1.0, 5.0, source_key="景氣對策信號"),
+]
+
+_TW_SPECS = [*_MOEA, *_NDC]
+
+# World Bank Pink Sheet, monthly averages in nominal USD. Columns are found by header name;
+# expected_source_units is the units row text under that header. Observed 1960-01..2026-11:
+# Copper 607..14,508 $/mt, Gold 35..5,020 $/troy oz. Bounds leave room on both sides
+# (gold was fixed at $35 under Bretton Woods, so the floor sits below that).
+_WB = [
+    SeriesSpec("WB_COPPER", "WB", "Copper, LME grade A, monthly average (World Bank Pink Sheet)", "$/mt",
+               200.0, 50000.0, "($/mt)", source_key="Copper"),
+    SeriesSpec("WB_GOLD", "WB", "Gold, monthly average (World Bank Pink Sheet)", "$/troy oz",
+               20.0, 20000.0, "($/troy oz)", source_key="Gold"),
+]
+
+ALL_SPECS: dict[str, SeriesSpec] = {s.series_id: s for s in (*_FRED, *_OECD, *_YAHOO, *_FRB, *_TW_SPECS, *_WB)}
 
 
 def specs_for(source: str) -> list[SeriesSpec]:

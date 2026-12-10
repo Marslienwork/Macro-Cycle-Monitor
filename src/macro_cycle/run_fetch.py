@@ -17,7 +17,8 @@ from pathlib import Path
 import pandas as pd
 from dotenv import dotenv_values
 
-from macro_cycle.fetchers import frb_ebp, fred, oecd, yahoo
+from macro_cycle import source_config
+from macro_cycle.fetchers import frb_ebp, fred, moea, ndc, oecd, worldbank, yahoo
 from macro_cycle.quality import SeriesQuality, render_log, summarize, write_log
 from macro_cycle.schema import COLUMNS, FetchError
 from macro_cycle.series_specs import specs_for
@@ -40,7 +41,7 @@ def run(repo_root: Path) -> int:
     errors: list[tuple[str, str, str]] = []
     series_notes: dict[str, list[str]] = {}
     run_notes: list[str] = []
-    frames: dict[str, list[pd.DataFrame]] = {"FRED": [], "OECD": [], "FRB": [], "YAHOO": []}
+    frames: dict[str, list[pd.DataFrame]] = {"FRED": [], "OECD": [], "FRB": [], "MOEA": [], "NDC": [], "WB": [], "YAHOO": []}
 
     def record_error(err: FetchError) -> None:
         errors.append((err.series_id, err.source, err.message))
@@ -97,6 +98,12 @@ def run(repo_root: Path) -> int:
     col_map = {s.key: s.series_id for s in frb_specs}
     try:
         ebp_resp = frb_ebp.fetch_csv()
+        vint = frb_ebp.save_vintage(ebp_resp.content, raw_dir / "ebp_vintages", now_local.strftime("%Y-%m-%d"), now_local.strftime("%H%M"))
+        vint_rel = vint.path.relative_to(repo_root).as_posix()
+        run_notes.append(
+            f"FRB（EBP）原始檔：已另存 {vint_rel}" if vint.status == "saved"
+            else f"FRB（EBP）原始檔：未變更（與最近一份 {vint_rel} 內容相同，未重複保存）"
+        )
         frb_frames, frb_errors = frb_ebp.parse_csv(ebp_resp.text, col_map, fetched_at)
         run_notes.append(
             f"FRB（EBP）：呼叫 1 次（{frb_ebp.CSV_URL}），檔案 Last-Modified {ebp_resp.last_modified}；"
@@ -113,6 +120,76 @@ def run(repo_root: Path) -> int:
         frames["FRB"].append(frame)
         results.append(summarize(frame, spec, today))
         print(f"ok   FRB   {spec.series_id}: {len(frame)} rows")
+
+    # ---- B3. Taiwan MOEA export orders (single slow request, 1 retry) -----------------
+    moea_specs = specs_for("MOEA")
+    item_map = {s.key: s.series_id for s in moea_specs}
+    try:
+        moea_resp = moea.fetch_csv()
+        moea_frames, moea_errors, moea_items = moea.parse_csv(moea_resp.text, item_map, fetched_at)
+        run_notes.append(
+            f"MOEA（外銷訂單）：{moea.CSV_URL}，嘗試 {moea_resp.attempts} 次（逾時 {moea.TIMEOUT_SECONDS:.0f} 秒、最多重試 {moea.MAX_RETRIES} 次），"
+            f"Last-Modified {moea_resp.last_modified}；檔案中的統計項目：{'、'.join(moea_items)}；本輪只保存 {'、'.join(item_map)}（百萬美元）；"
+            "來源未提供發布日，release_date 留空。"
+        )
+    except FetchError as err:
+        moea_frames, moea_errors = {}, {s.series_id: FetchError("MOEA", s.series_id, err.message) for s in moea_specs}
+    for spec in moea_specs:
+        if spec.series_id in moea_errors:
+            record_error(moea_errors[spec.series_id])
+            continue
+        frame = moea_frames[spec.series_id]
+        frames["MOEA"].append(frame)
+        results.append(summarize(frame, spec, today))
+        print(f"ok   MOEA  {spec.series_id}: {len(frame)} rows")
+
+    # ---- B4. Taiwan NDC monitoring indicator (URL resolved via data.gov.tw API) -------
+    ndc_specs = specs_for("NDC")
+    ndc_map = {s.key: s.series_id for s in ndc_specs}
+    try:
+        ndc_resp = ndc.fetch_zip()
+        ndc_frames, ndc_errors = ndc.parse_zip(ndc_resp.content, ndc_map, fetched_at)
+        run_notes.append(
+            f"NDC（景氣對策信號）：由 {ndc.DATASET_API_URL} 取得下載網址 {ndc_resp.download_url}；"
+            f"ZIP 內「{ndc.MEMBER}」時間 {ndc_resp.member_time}；燈號代碼 藍=1、黃藍=2、綠=3、黃紅=4、紅=5（去除前後空白後轉換）；"
+            "「-」佔位視為缺值；來源每月回溯修正歷史，未提供發布日，release_date 留空。"
+        )
+    except FetchError as err:
+        ndc_frames, ndc_errors = {}, {s.series_id: FetchError("NDC", s.series_id, err.message) for s in ndc_specs}
+    for spec in ndc_specs:
+        if spec.series_id in ndc_errors:
+            record_error(ndc_errors[spec.series_id])
+            continue
+        frame = ndc_frames[spec.series_id]
+        frames["NDC"].append(frame)
+        results.append(summarize(frame, spec, today))
+        print(f"ok   NDC   {spec.series_id}: {len(frame)} rows")
+
+    # ---- B5. World Bank Pink Sheet monthly (link parsed from the official page) -------
+    wb_specs = specs_for("WB")
+    wb_map = {s.key: s.series_id for s in wb_specs}
+    try:
+        wb_resp = worldbank.fetch_xlsx(manual_url=source_config.WORLD_BANK_MONTHLY_XLSX_URL)
+        wb_frames, wb_errors, wb_units = worldbank.parse_xlsx(wb_resp.content, wb_map, fetched_at)
+        origin = (
+            "使用設定檔 source_config.WORLD_BANK_MONTHLY_XLSX_URL 的手動網址"
+            if wb_resp.url_origin == "manual"
+            else f"由官方頁面 {worldbank.PAGE_URL} 解析最新連結"
+        )
+        run_notes.append(
+            f"WB（Pink Sheet 月頻）：{origin}：{wb_resp.url}；Last-Modified {wb_resp.last_modified}；"
+            "欄位依標題名稱定位（" + "、".join(f"{k} {wb_units.get(v, '')}" for k, v in wb_map.items()) + "）；release_date 留空。"
+        )
+    except FetchError as err:
+        wb_frames, wb_errors, wb_units = {}, {s.series_id: FetchError("WB", s.series_id, err.message) for s in wb_specs}, {}
+    for spec in wb_specs:
+        if spec.series_id in wb_errors:
+            record_error(wb_errors[spec.series_id])
+            continue
+        frame = wb_frames[spec.series_id]
+        frames["WB"].append(frame)
+        results.append(summarize(frame, spec, today, source_units=wb_units.get(spec.series_id)))
+        print(f"ok   WB    {spec.series_id}: {len(frame)} rows")
 
     # ---- C. Yahoo Finance -----------------------------------------------------------
     yahoo_specs = specs_for("YAHOO")
