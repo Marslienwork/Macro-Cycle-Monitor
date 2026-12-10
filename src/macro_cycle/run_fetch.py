@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 from dotenv import dotenv_values
 
-from macro_cycle import source_config, vintages
+from macro_cycle import first_seen, source_config, vintages
 from macro_cycle.fetchers import frb_ebp, fred, moea, ndc, oecd, worldbank, yahoo
 from macro_cycle.quality import SeriesQuality, render_log, summarize, write_log
 from macro_cycle.schema import COLUMNS, FetchError
@@ -242,6 +242,19 @@ def run(repo_root: Path) -> int:
         path = raw_dir / f"{source.lower()}_{run_label}.csv"
         out.to_csv(path, index=False, date_format="%Y-%m-%d")
         run_notes.append(f"輸出：{path.relative_to(repo_root).as_posix()}（{len(out)} 筆）")
+
+    # ---- First-seen register (append-only) -------------------------------------------
+    fs_path = data_dir / "first_seen.csv"
+    fs = first_seen.update(fs_path, [f for parts in frames.values() for f in parts], fetched_at)
+    fs_rel = fs_path.relative_to(repo_root).as_posix()
+    if fs.created:
+        run_notes.append(f"first_seen：建立 {fs_rel}，新增 {fs.added} 列（initial_load=True {fs.added_initial}、False {fs.added_new}）")
+    else:
+        detail = "、".join(f"{k} {v}" for k, v in sorted(fs.new_by_series.items()))
+        run_notes.append(
+            f"first_seen：{fs_rel} 新增 {fs.added} 列（initial_load=True {fs.added_initial}、False {fs.added_new}）"
+            + (f"；新期間：{detail}" if detail else "")
+        )
 
     n_saved = sum("：已另存" in n for n in vintage_notes)
     run_notes.append(
