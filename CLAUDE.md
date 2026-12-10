@@ -186,3 +186,14 @@
   - CLAUDE.md 階段表：階段 0 改為「已完成（PR #1）」、階段 1 改為「進行中（1A 已完成：PR #2）」；穩定章節 SHA256 由 `945a8e3b…f572c` 變為 `0430fd2a…cfe6`（與使用者給定值相符），之後各輪以此為準
 - 與本文件或 docs/DESIGN.md 是否衝突：無。新版 DESIGN.md 標準化規則 6–8（假設發布延遲、排除抓取當天價格）屬計算層，本輪未實作
 - 建議的下一步：使用者審核並 merge 本輪 PR；之後進行 1C／1D（其餘資料來源）
+
+### [待確認] 2026-12-10 09:35 第 1C 輪：剩餘資料來源可得性查證（只查證、不實作）
+- 執行的指令：`gh pr list --state merged`（PR #3 已 merge）；`gh run list --branch main --limit 1`（push success，`0b1e2a1`）；`git switch main`、`git pull --ff-only`；`git switch -c round1c-source-research`；`git show HEAD:CLAUDE.md` 穩定章節 SHA256 = `0430fd2a…cfe6`；唯讀查詢（FRED API 約 8、聯準會 1、World Bank 1、OECD 3、國家統計局 4、data.gov.tw 2、經濟部 2、國發會 3、ECOS 2、ISM 網頁 2）；網頁搜尋；新增 `docs/research/1C_source_availability.md`
+- 關鍵結果：
+  - 可行：EBP（聯準會 CSV，1973-01～2026-10）、費城聯準會新訂單 NOCDFSA066MSFRBPHI（FRED，1968-05～2026-11）、紐約聯準會新訂單 NOCDISA066MSFRBNY（FRED，2001-07～2026-11）、台灣外銷訂單（經濟部 CSV，1984-01～2026-10，伺服器回應約 60 秒）、國發會景氣對策信號（ZIP，燈號 1984-01～2026-10）
+  - 有條件可行：中國 PMI 新訂單／新出口訂單（國家統計局資料庫查詢介面對本機 IP 回 403 UrlACL；新聞稿只含近 13 個月）；韓國月度出口（ECOS、data.go.kr 皆需申請金鑰，未申請）；World Bank 黃金、銅（1960-01～2026-11，但下載網址含年度雜湊會變動）
+  - 不可行：ISM 新訂單（無免費歷史、報告頁需登入、授權限制重製；FRED 搜尋 0 筆）；韓國前 20 日出口歷史（只有新聞稿，結構化歷史僅見於付費 CEIC）
+  - 備案：OECD 中國企業信心 BCICP（2000-02～2026-10），與 PMI 分項不是同一指標
+  - 未修改 src/、tests/、CI
+- 與本文件或 docs/DESIGN.md 是否衝突：DESIGN.md「製造業新訂單」門檻為「低於 50 且下滑」（ISM 尺度）；費城聯準會為擴散指數（0 為分界），若取代 ISM 門檻需改。DESIGN.md 未修改
+- 建議的下一步：使用者決定研究文件「需要使用者決定的事項」4 項（ISM 替代、中國 PMI 歷史取得方式、韓國金鑰與半導體定義、World Bank 網址處理）；審核並 merge 本輪 PR
