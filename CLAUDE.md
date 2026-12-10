@@ -212,3 +212,19 @@
   - OECD_BCI_CHN 為綜合企業信心指標，不是 DESIGN.md 階段③ 的「中國官方製造業 PMI 新訂單、新出口訂單」；GZ_SPREAD、EBP_RECESSION_PROB 不在 DESIGN.md 指標清單中（依指示一併保存）
   - DESIGN.md 未修改
 - 建議的下一步：使用者審核並 merge 本輪 PR；決定上述 3 項不一致如何反映到 DESIGN.md
+
+### [待確認] 2026-12-10 14:21 第 1D-2 輪：台灣外銷訂單、國發會景氣對策信號、World Bank 月頻金銅、EBP 原始檔保存
+- 執行的指令：`gh pr list --state merged`（PR #5 已 merge）；`gh run list --branch main --limit 1`（push success，`0af5504`）；`git switch main`、`git pull --ff-only`；`git switch -c round1d2-tw-wb-sources`；`git show HEAD:CLAUDE.md` 穩定章節 SHA256 = `0430fd2a…cfe6`；補驗 1D-1 日誌 `fetch_log_2026-12-10_1016.md`：OECD_CLI_USA 863、OECD_CLI_CHN 415、OECD_CLI_G7 815（相符）；唯讀探查（data.gov.tw API 1、國發會 ZIP 1、World Bank 頁面 1、xlsx 1）；新增 `fetchers/moea.py`、`fetchers/ndc.py`、`fetchers/worldbank.py`、`source_config.py` 與測試；EBP 原始檔保存；`python -m macro_cycle.run_fetch` 兩次（14:18、14:20）；`pytest`
+- 關鍵結果：
+  - 完整抓取（14:18）：成功 32（27＋新增 5）、失敗 0、檢查未通過 0；OECD 使用 1D-1 的本機快取（未呼叫 API）；OECD CLI 筆數 USA 863、CHN 415、G7 815，與 1D-1 相同
+  - TW_EXPORT_ORDERS（MOEA）：1984-01～2026-10，514 筆，2,279～123,820 百萬美元；CSV「統計項目」只有一項「外銷訂單金額」；逾時 120 秒、最多重試 1 次，本次 1 次成功
+  - NDC_SIGNAL_SCORE／NDC_SIGNAL_LIGHT：下載網址每次由 data.gov.tw dataset 6099 API 取得；538 筆（1982-01～2026-10），其中 1982-01～1983-12 共 24 筆「-」佔位保留為缺值（日誌最早期間顯示 1982-01、缺值 24）；分數範圍檢查 [9, 45]（9 項各 1–5 分），燈號代碼 [1, 5]；原始燈號字串含「黃藍 」尾端空白，去除後轉換
+  - WB_COPPER／WB_GOLD：連結由 World Bank commodity-markets 頁面解析（找到 1 個），依標題「Copper」「Gold」定位欄位，單位列 `($/mt)`、`($/troy oz)` 單位檢查 PASS；1960-01～2026-11，各 803 筆；`source_config.WORLD_BANK_MONTHLY_XLSX_URL` 預設 None
+  - 新增相依套件 openpyxl（pyproject 與 constraints.txt：openpyxl==3.1.5，取自 `pip show`）
+  - EBP 原始檔：第一次執行另存 `data/raw/ebp_vintages/ebp_2026-12-10.csv`；第二次執行內容相同，日誌註明「未變更」；同日內容不同時改存 `ebp_<日期>_<HHMM>.csv`，不覆蓋
+  - pytest：91 passed
+- 與本文件或 docs/DESIGN.md 是否衝突：
+  - DESIGN.md 標準化規則 5（回放只用發布日前的值）：MOEA、NDC、World Bank 皆無發布日；NDC 每月回溯修正歷史，目前只保存最新版本（EBP 已開始保存原始檔，其他來源尚未）
+  - 國發會燈號以 1–5 數值代碼保存，屬類別資料，計算層若做百分位需另訂處理方式
+  - DESIGN.md 未修改
+- 建議的下一步：使用者審核並 merge 本輪 PR；決定 NDC 等會回溯修正的來源是否也比照 EBP 保存原始檔
