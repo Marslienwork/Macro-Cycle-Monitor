@@ -245,3 +245,17 @@
   - pytest：107 passed
 - 與本文件或 docs/DESIGN.md 是否衝突：INDPRO 的單位設定（Index 2017=100）與 FRED 目前標示不符；其他無
 - 建議的下一步：使用者決定是否把 INDPRO 預期單位改為「Index 2022=100」（並確認數值是否隨之重新基期化）；決定 HYG／IEF 的 Adj Close 浮點雜訊是否要在雜湊前四捨五入，以免每次都另存；審核並 merge 本輪 PR
+
+### [待確認] 2026-12-10 16:13 第 1E 輪（續）：指數型序列單位檢查、Yahoo 原始檔內容比對
+- 執行的指令：確認分支 `round1e-data-layer-wrapup`、頂端 `3fe6b16`、工作目錄乾淨、PR #7 OPEN；修改 `series_specs.py`、`quality.py`、`run_fetch.py`、`vintages.py`、`fetchers/yahoo.py`，新增 `base_years.py` 與測試；commit `96e0b74`（補正 1）、`bc070da`（補正 2）；`python -m macro_cycle.run_fetch` 兩次（16:09、16:11）；`pytest`
+- 關鍵結果：
+  - 補正 1：INDPRO 的預期單位改為「Index YYYY=100」，FRED 單位符合 `^Index \d{4}=100$` 就通過；上一次的基期記錄在 `data/index_base_years.json`（不進版控）；基期改變時記一筆「注意：基期由 X 改為 Y」，不判定為失敗；找不到記錄時視為第一次
+  - 補正 2：Yahoo 原始檔改用內容比對判定「未變更」：列與日期相同，Open、High、Low、Close、Volume 完全相同，Adj Close 相對差異都在 1e-5 以內；其他來源維持 SHA256 比對
+  - 第一次抓取（16:09）：成功 32、失敗 0、檢查未通過 0；INDPRO 單位「Index 2017=100」，PASS；當時沒有記錄，視為第一次，未發出注意
+  - 第二次抓取（16:11）：成功 32、失敗 0、檢查未通過 0；INDPRO 單位「Index 2022=100」，PASS，日誌記「注意：基期由 2017 改為 2022」
+  - FRED 對 INDPRO 回傳的單位在請求之間來回切換：15:34 2017、15:36 2022、16:09 2017、16:11 2022；兩種情況的數值都相同，last_updated 都是 2026-11-24。若 FRED 繼續切換，每次切換都會產生一筆注意
+  - 原始檔（兩次都一樣）：未變更 9、已另存 3；HYG、IEF 判定為「未變更（內容比對）」；GC=F、HG=F、DX-Y.NYB 另存，差異只在 2026-12-10 當日那一列（夜盤交易更新，例如 GC=F 收盤 3786.0 → 3788.6）
+  - first_seen：兩次都新增 0 列
+  - pytest：121 passed
+- 與本文件或 docs/DESIGN.md 是否衝突：無
+- 建議的下一步：使用者審核並 merge PR #7；觀察 FRED 的 INDPRO 單位是否穩定為 2022；計算層需留意當日未收盤的 Yahoo 值（DESIGN.md 規則已排除抓取當天價格）
