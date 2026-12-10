@@ -13,7 +13,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class SeriesSpec:
     series_id: str
-    source: str  # "FRED" | "OECD" | "YAHOO" | "FRB"
+    source: str  # "FRED" | "OECD" | "YAHOO" | "FRB" | "MOEA" | "NDC" | "WB"
     description: str
     unit: str  # human-readable unit we expect the value to be in
     min_value: float
@@ -89,7 +89,16 @@ _FRB = [
                "probability, fraction 0-1 (inferred)", 0.0, 1.0, source_key="est_prob"),
 ]
 
-ALL_SPECS: dict[str, SeriesSpec] = {s.series_id: s for s in (*_FRED, *_OECD, *_YAHOO, *_FRB)}
+# Taiwan MOEA export orders (外銷訂單), nominal USD millions. Observed 1984-01..2026-10:
+# 2,279..123,820 (max 2026-10). Lower bound well below the 1984 level; upper bound ~3x the record.
+_MOEA = [
+    SeriesSpec("TW_EXPORT_ORDERS", "MOEA", "Taiwan export orders, total (monthly, nominal)", "百萬美元",
+               500.0, 400000.0, source_key="外銷訂單金額"),
+]
+
+_TW_SPECS = [*_MOEA]
+
+ALL_SPECS: dict[str, SeriesSpec] = {s.series_id: s for s in (*_FRED, *_OECD, *_YAHOO, *_FRB, *_TW_SPECS)}
 
 
 def specs_for(source: str) -> list[SeriesSpec]:

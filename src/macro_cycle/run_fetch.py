@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 from dotenv import dotenv_values
 
-from macro_cycle.fetchers import frb_ebp, fred, oecd, yahoo
+from macro_cycle.fetchers import frb_ebp, fred, moea, oecd, yahoo
 from macro_cycle.quality import SeriesQuality, render_log, summarize, write_log
 from macro_cycle.schema import COLUMNS, FetchError
 from macro_cycle.series_specs import specs_for
@@ -40,7 +40,7 @@ def run(repo_root: Path) -> int:
     errors: list[tuple[str, str, str]] = []
     series_notes: dict[str, list[str]] = {}
     run_notes: list[str] = []
-    frames: dict[str, list[pd.DataFrame]] = {"FRED": [], "OECD": [], "FRB": [], "YAHOO": []}
+    frames: dict[str, list[pd.DataFrame]] = {"FRED": [], "OECD": [], "FRB": [], "MOEA": [], "YAHOO": []}
 
     def record_error(err: FetchError) -> None:
         errors.append((err.series_id, err.source, err.message))
@@ -113,6 +113,28 @@ def run(repo_root: Path) -> int:
         frames["FRB"].append(frame)
         results.append(summarize(frame, spec, today))
         print(f"ok   FRB   {spec.series_id}: {len(frame)} rows")
+
+    # ---- B3. Taiwan MOEA export orders (single slow request, 1 retry) -----------------
+    moea_specs = specs_for("MOEA")
+    item_map = {s.key: s.series_id for s in moea_specs}
+    try:
+        moea_resp = moea.fetch_csv()
+        moea_frames, moea_errors, moea_items = moea.parse_csv(moea_resp.text, item_map, fetched_at)
+        run_notes.append(
+            f"MOEA（外銷訂單）：{moea.CSV_URL}，嘗試 {moea_resp.attempts} 次（逾時 {moea.TIMEOUT_SECONDS:.0f} 秒、最多重試 {moea.MAX_RETRIES} 次），"
+            f"Last-Modified {moea_resp.last_modified}；檔案中的統計項目：{'、'.join(moea_items)}；本輪只保存 {'、'.join(item_map)}（百萬美元）；"
+            "來源未提供發布日，release_date 留空。"
+        )
+    except FetchError as err:
+        moea_frames, moea_errors = {}, {s.series_id: FetchError("MOEA", s.series_id, err.message) for s in moea_specs}
+    for spec in moea_specs:
+        if spec.series_id in moea_errors:
+            record_error(moea_errors[spec.series_id])
+            continue
+        frame = moea_frames[spec.series_id]
+        frames["MOEA"].append(frame)
+        results.append(summarize(frame, spec, today))
+        print(f"ok   MOEA  {spec.series_id}: {len(frame)} rows")
 
     # ---- C. Yahoo Finance -----------------------------------------------------------
     yahoo_specs = specs_for("YAHOO")
