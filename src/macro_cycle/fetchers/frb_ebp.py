@@ -9,12 +9,16 @@ on the fourth business day of each month"); "the entire history of the EBP may r
   returned for the quality log only; it dates the latest file, not individual observations.
 - A configured column missing from the file is reported as a FetchError for that series;
   nothing is substituted.
+- Because the whole history may revise, every downloaded file is archived byte-for-byte as
+  data/raw/ebp_vintages/ebp_<download date>.csv, unless it is identical to the most recent
+  archived file (then nothing is written and the log says "未變更").
 """
 
 from __future__ import annotations
 
 import io
 from dataclasses import dataclass
+from pathlib import Path
 
 import pandas as pd
 import requests
@@ -30,6 +34,36 @@ _HEADERS = {"User-Agent": "Macro-Cycle-Monitor data fetcher"}
 class EbpResponse:
     text: str
     last_modified: str | None
+    content: bytes = b""
+
+
+@dataclass
+class VintageResult:
+    status: str  # "saved" or "unchanged"
+    path: Path  # file written, or the identical existing file
+
+
+def latest_vintage(vintage_dir: Path) -> Path | None:
+    files = sorted(Path(vintage_dir).glob("ebp_*.csv"))  # names sort chronologically
+    return files[-1] if files else None
+
+
+def save_vintage(content: bytes, vintage_dir: Path, download_date: str, time_label: str) -> VintageResult:
+    """Archive the raw file unless identical to the latest archived one.
+
+    download_date is YYYY-MM-DD; if a different file for the same date already exists, the
+    new one is written as ebp_<date>_<time_label>.csv so no downloaded version is overwritten.
+    """
+    vintage_dir = Path(vintage_dir)
+    latest = latest_vintage(vintage_dir)
+    if latest is not None and latest.read_bytes() == content:
+        return VintageResult("unchanged", latest)
+    vintage_dir.mkdir(parents=True, exist_ok=True)
+    path = vintage_dir / f"ebp_{download_date}.csv"
+    if path.exists():
+        path = vintage_dir / f"ebp_{download_date}_{time_label}.csv"
+    path.write_bytes(content)
+    return VintageResult("saved", path)
 
 
 def fetch_csv(session: requests.Session | None = None, timeout: float = 60.0) -> EbpResponse:
@@ -40,7 +74,7 @@ def fetch_csv(session: requests.Session | None = None, timeout: float = 60.0) ->
         raise FetchError(SOURCE, "ebp_csv", f"{type(exc).__name__}: {exc}") from None
     if resp.status_code != 200:
         raise FetchError(SOURCE, "ebp_csv", f"HTTP {resp.status_code}")
-    return EbpResponse(resp.text, resp.headers.get("Last-Modified"))
+    return EbpResponse(resp.text, resp.headers.get("Last-Modified"), resp.content)
 
 
 def parse_csv(text: str, column_to_series: dict[str, str], fetched_at: str) -> tuple[dict[str, pd.DataFrame], dict[str, FetchError]]:

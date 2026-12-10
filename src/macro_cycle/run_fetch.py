@@ -98,6 +98,12 @@ def run(repo_root: Path) -> int:
     col_map = {s.key: s.series_id for s in frb_specs}
     try:
         ebp_resp = frb_ebp.fetch_csv()
+        vint = frb_ebp.save_vintage(ebp_resp.content, raw_dir / "ebp_vintages", now_local.strftime("%Y-%m-%d"), now_local.strftime("%H%M"))
+        vint_rel = vint.path.relative_to(repo_root).as_posix()
+        run_notes.append(
+            f"FRB（EBP）原始檔：已另存 {vint_rel}" if vint.status == "saved"
+            else f"FRB（EBP）原始檔：未變更（與最近一份 {vint_rel} 內容相同，未重複保存）"
+        )
         frb_frames, frb_errors = frb_ebp.parse_csv(ebp_resp.text, col_map, fetched_at)
         run_notes.append(
             f"FRB（EBP）：呼叫 1 次（{frb_ebp.CSV_URL}），檔案 Last-Modified {ebp_resp.last_modified}；"
