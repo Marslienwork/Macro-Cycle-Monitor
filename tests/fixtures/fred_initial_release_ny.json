@@ -1,0 +1,4 @@
+{"realtime_start":"1776-07-04","realtime_end":"9999-12-31","output_type":4,"count":3,"offset":0,"limit":100000,"observations":[
+{"realtime_start":"2026-09-15","realtime_end":"2026-10-15","date":"2026-09-01","value":"-12.0"},
+{"realtime_start":"2026-10-15","realtime_end":"2026-11-19","date":"2026-10-01","value":"4.2"},
+{"realtime_start":"2026-11-16","realtime_end":"9999-12-31","date":"2026-11-01","value":"-1.9"}]}

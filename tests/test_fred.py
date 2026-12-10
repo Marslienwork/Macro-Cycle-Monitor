@@ -131,3 +131,39 @@ def test_observation_count_mismatch_raises():
     client = fred.FredClient("K", session=FakeSession({"series/observations": FakeResponse(payload)}))
     with pytest.raises(FetchError, match="count"):
         client.observations("ICSA")
+
+
+@pytest.mark.parametrize(
+    "sid, fixture_tag, last_release",
+    [("NOCDFSA066MSFRBPHI", "phi", "2026-11-20"), ("NOCDISA066MSFRBNY", "ny", "2026-11-16")],
+)
+def test_regional_fed_new_orders_parse_with_mock(sid, fixture_tag, last_release):
+    rel = load(f"fred_initial_release_{fixture_tag}.json")
+    session = FakeSession({
+        "series": FakeResponse(load(f"fred_series_{fixture_tag}.json")),
+        "series/observations": FakeResponse(load(f"fred_observations_{fixture_tag}.json")),
+        "series/vintagedates": FakeResponse({"count": 3, "vintage_dates": [o["realtime_start"] for o in rel["observations"]]}),
+        "initial": FakeResponse(rel),
+    })
+    frame, meta, info = fred.fetch_series(fred.FredClient("K", session=session), sid, FETCHED_AT)
+    assert meta.units == "Index"
+    assert list(frame["value"]) == [-11.6, 4.2, -1.9]  # negative values are valid (diffusion index)
+    assert frame["release_date"].iloc[-1] == pd.Timestamp(last_release)
+    assert (frame["series_id"] == sid).all()
+
+
+def test_regional_fed_specs():
+    from datetime import date
+
+    from macro_cycle.quality import summarize
+    from macro_cycle.schema import make_frame
+    from macro_cycle.series_specs import ALL_SPECS
+
+    for sid in ["NOCDFSA066MSFRBPHI", "NOCDISA066MSFRBNY"]:
+        spec = ALL_SPECS[sid]
+        assert spec.source == "FRED" and (spec.min_value, spec.max_value) == (-100.0, 100.0)
+        assert spec.expected_source_units == "Index"
+        ok = make_frame(sid, "FRED", ["2026-10-01", "2026-11-01"], [-55.0, 48.3], None, FETCHED_AT)
+        assert summarize(ok, spec, date(2026, 12, 10), source_units="Index").passed
+        bad = make_frame(sid, "FRED", ["2026-11-01"], [120.0], None, FETCHED_AT)
+        assert summarize(bad, spec, date(2026, 12, 10), source_units="Index").range_check.startswith("FAIL")

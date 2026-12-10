@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 from dotenv import dotenv_values
 
-from macro_cycle.fetchers import fred, oecd, yahoo
+from macro_cycle.fetchers import frb_ebp, fred, oecd, yahoo
 from macro_cycle.quality import SeriesQuality, render_log, summarize, write_log
 from macro_cycle.schema import COLUMNS, FetchError
 from macro_cycle.series_specs import specs_for
@@ -40,7 +40,7 @@ def run(repo_root: Path) -> int:
     errors: list[tuple[str, str, str]] = []
     series_notes: dict[str, list[str]] = {}
     run_notes: list[str] = []
-    frames: dict[str, list[pd.DataFrame]] = {"FRED": [], "OECD": [], "YAHOO": []}
+    frames: dict[str, list[pd.DataFrame]] = {"FRED": [], "OECD": [], "FRB": [], "YAHOO": []}
 
     def record_error(err: FetchError) -> None:
         errors.append((err.series_id, err.source, err.message))
@@ -70,11 +70,13 @@ def run(repo_root: Path) -> int:
             )
             print(f"ok   FRED  {spec.series_id}: {len(frame)} rows")
 
-    # ---- B. OECD CLI (single request for all areas, cached) -------------------------
+    # ---- B. OECD CLI dataflow (single request for all areas and measures, cached) -----
     oecd_specs = specs_for("OECD")
-    area_map = {s.source_key: s.series_id for s in oecd_specs}
+    area_map = {(s.source_key, s.oecd_measure or oecd.DEFAULT_MEASURE): s.series_id for s in oecd_specs}
+    oecd_areas = sorted({a for a, _ in area_map})
+    oecd_measures = sorted({m for _, m in area_map})
     try:
-        resp = oecd.fetch_cli_csv(list(area_map), cache_dir=data_dir / "cache" / "oecd")
+        resp = oecd.fetch_cli_csv(oecd_areas, cache_dir=data_dir / "cache" / "oecd", measures=oecd_measures)
         run_notes.append(
             f"OECD：{'使用本機快取' if resp.from_cache else '呼叫 API 1 次'}（{resp.cache_path.relative_to(repo_root).as_posix()}）"
         )
@@ -89,6 +91,28 @@ def run(repo_root: Path) -> int:
         frames["OECD"].append(frame)
         results.append(summarize(frame, spec, today))
         print(f"ok   OECD  {spec.series_id}: {len(frame)} rows")
+
+    # ---- B2. Federal Reserve Board EBP CSV (single request) -------------------------
+    frb_specs = specs_for("FRB")
+    col_map = {s.key: s.series_id for s in frb_specs}
+    try:
+        ebp_resp = frb_ebp.fetch_csv()
+        frb_frames, frb_errors = frb_ebp.parse_csv(ebp_resp.text, col_map, fetched_at)
+        run_notes.append(
+            f"FRB（EBP）：呼叫 1 次（{frb_ebp.CSV_URL}），檔案 Last-Modified {ebp_resp.last_modified}；"
+            "來源未提供發布日，release_date 留空；來源說明整段 EBP 歷史每月可能修正；"
+            "單位來源未標示，依數值推定 GZ_SPREAD／EBP 為百分點、EBP_RECESSION_PROB 為 0–1 機率（未來 12 個月）。"
+        )
+    except FetchError as err:
+        frb_frames, frb_errors = {}, {s.series_id: FetchError("FRB", s.series_id, err.message) for s in frb_specs}
+    for spec in frb_specs:
+        if spec.series_id in frb_errors:
+            record_error(frb_errors[spec.series_id])
+            continue
+        frame = frb_frames[spec.series_id]
+        frames["FRB"].append(frame)
+        results.append(summarize(frame, spec, today))
+        print(f"ok   FRB   {spec.series_id}: {len(frame)} rows")
 
     # ---- C. Yahoo Finance -----------------------------------------------------------
     yahoo_specs = specs_for("YAHOO")
