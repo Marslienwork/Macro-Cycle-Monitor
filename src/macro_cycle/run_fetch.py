@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 from dotenv import dotenv_values
 
-from macro_cycle import source_config
+from macro_cycle import source_config, vintages
 from macro_cycle.fetchers import frb_ebp, fred, moea, ndc, oecd, worldbank, yahoo
 from macro_cycle.quality import SeriesQuality, render_log, summarize, write_log
 from macro_cycle.schema import COLUMNS, FetchError
@@ -46,6 +46,19 @@ def run(repo_root: Path) -> int:
     def record_error(err: FetchError) -> None:
         errors.append((err.series_id, err.source, err.message))
         print(f"ERROR {err}", file=sys.stderr)
+
+    # Raw-content archive for non-FRED sources: data/raw/vintages/<source>/
+    vintage_root = raw_dir / "vintages"
+    vintage_notes: list[str] = []
+    download_date, time_label = now_local.strftime("%Y-%m-%d"), now_local.strftime("%H%M")
+
+    def archive(source_dir: str, stem: str, ext: str, content: bytes) -> None:
+        r = vintages.save(content, vintage_root / source_dir, stem, ext, download_date, time_label)
+        rel = r.path.relative_to(repo_root).as_posix()
+        vintage_notes.append(
+            f"{source_dir}/{stem}：已另存 {rel}（sha256 {r.sha256[:12]}…）" if r.status == "saved"
+            else f"{source_dir}/{stem}：未變更（與最近一份 {rel} 相同，sha256 {r.sha256[:12]}…）"
+        )
 
     # ---- A. FRED ------------------------------------------------------------------
     api_key = (dotenv_values(repo_root / ".env").get("FRED_API_KEY") or "").strip()
@@ -81,6 +94,8 @@ def run(repo_root: Path) -> int:
         run_notes.append(
             f"OECD：{'使用本機快取' if resp.from_cache else '呼叫 API 1 次'}（{resp.cache_path.relative_to(repo_root).as_posix()}）"
         )
+        # newline-normalised so the API path and the cache path give identical bytes
+        archive("oecd", resp.cache_path.stem, "csv", resp.text.replace("\r\n", "\n").encode("utf-8"))
         oecd_frames, oecd_errors = oecd.parse_cli_csv(resp.text, area_map, fetched_at)
     except FetchError as err:
         oecd_frames, oecd_errors = {}, {s.series_id: FetchError("OECD", s.series_id, err.message) for s in oecd_specs}
@@ -98,12 +113,12 @@ def run(repo_root: Path) -> int:
     col_map = {s.key: s.series_id for s in frb_specs}
     try:
         ebp_resp = frb_ebp.fetch_csv()
-        vint = frb_ebp.save_vintage(ebp_resp.content, raw_dir / "ebp_vintages", now_local.strftime("%Y-%m-%d"), now_local.strftime("%H%M"))
-        vint_rel = vint.path.relative_to(repo_root).as_posix()
-        run_notes.append(
-            f"FRB（EBP）原始檔：已另存 {vint_rel}" if vint.status == "saved"
-            else f"FRB（EBP）原始檔：未變更（與最近一份 {vint_rel} 內容相同，未重複保存）"
-        )
+        # 1D-2 stored EBP files in data/raw/ebp_vintages/; copy them into the new layout first
+        # (old files are left in place, never deleted).
+        legacy = vintages.copy_legacy(raw_dir / "ebp_vintages", vintage_root / "frb")
+        if legacy:
+            run_notes.append(f"EBP 舊原始檔已複製到 data/raw/vintages/frb/（舊位置 data/raw/ebp_vintages/ 保留未刪）：{'、'.join(legacy)}")
+        archive("frb", "ebp", "csv", ebp_resp.content)
         frb_frames, frb_errors = frb_ebp.parse_csv(ebp_resp.text, col_map, fetched_at)
         run_notes.append(
             f"FRB（EBP）：呼叫 1 次（{frb_ebp.CSV_URL}），檔案 Last-Modified {ebp_resp.last_modified}；"
@@ -126,6 +141,7 @@ def run(repo_root: Path) -> int:
     item_map = {s.key: s.series_id for s in moea_specs}
     try:
         moea_resp = moea.fetch_csv()
+        archive("moea", "b", "csv", moea_resp.content)
         moea_frames, moea_errors, moea_items = moea.parse_csv(moea_resp.text, item_map, fetched_at)
         run_notes.append(
             f"MOEA（外銷訂單）：{moea.CSV_URL}，嘗試 {moea_resp.attempts} 次（逾時 {moea.TIMEOUT_SECONDS:.0f} 秒、最多重試 {moea.MAX_RETRIES} 次），"
@@ -148,6 +164,7 @@ def run(repo_root: Path) -> int:
     ndc_map = {s.key: s.series_id for s in ndc_specs}
     try:
         ndc_resp = ndc.fetch_zip()
+        archive("ndc", "dataset6099", "zip", ndc_resp.content)
         ndc_frames, ndc_errors = ndc.parse_zip(ndc_resp.content, ndc_map, fetched_at)
         run_notes.append(
             f"NDC（景氣對策信號）：由 {ndc.DATASET_API_URL} 取得下載網址 {ndc_resp.download_url}；"
@@ -170,6 +187,7 @@ def run(repo_root: Path) -> int:
     wb_map = {s.key: s.series_id for s in wb_specs}
     try:
         wb_resp = worldbank.fetch_xlsx(manual_url=source_config.WORLD_BANK_MONTHLY_XLSX_URL)
+        archive("wb", "CMO-Historical-Data-Monthly", "xlsx", wb_resp.content)
         wb_frames, wb_errors, wb_units = worldbank.parse_xlsx(wb_resp.content, wb_map, fetched_at)
         origin = (
             "使用設定檔 source_config.WORLD_BANK_MONTHLY_XLSX_URL 的手動網址"
@@ -195,7 +213,10 @@ def run(repo_root: Path) -> int:
     yahoo_specs = specs_for("YAHOO")
     for spec in yahoo_specs:
         try:
-            frame = yahoo.fetch_series(spec.series_id, spec.key, spec.price_field, fetched_at)
+            hist = yahoo.fetch_history(spec.series_id, spec.key)
+            if hist is not None and not hist.empty:
+                archive("yahoo", vintages.safe_stem(spec.key), "csv", yahoo.history_to_csv_bytes(hist))
+            frame = yahoo.parse_history(hist, spec.series_id, fetched_at, spec.price_field)
         except FetchError as err:
             record_error(err)
             continue
@@ -221,6 +242,12 @@ def run(repo_root: Path) -> int:
         path = raw_dir / f"{source.lower()}_{run_label}.csv"
         out.to_csv(path, index=False, date_format="%Y-%m-%d")
         run_notes.append(f"輸出：{path.relative_to(repo_root).as_posix()}（{len(out)} 筆）")
+
+    n_saved = sum("：已另存" in n for n in vintage_notes)
+    run_notes.append(
+        f"原始檔保存（data/raw/vintages/，非 FRED 來源）：已另存 {n_saved}、未變更 {len(vintage_notes) - n_saved}"
+        + "".join(f"\n  - {n}" for n in vintage_notes)
+    )
 
     text = render_log(run_label, fetched_at, results, errors, run_notes, series_notes)
     log_path = write_log(text, data_dir / "logs", run_label)

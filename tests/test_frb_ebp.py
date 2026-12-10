@@ -78,30 +78,7 @@ def test_range_checks():
     assert summarize(bad_spread, ALL_SPECS["GZ_SPREAD"], date(2026, 12, 10)).range_check.startswith("FAIL")
 
 
-# ---- raw-file vintages ---------------------------------------------------------------
-
-def test_vintage_saved_then_unchanged_then_new(tmp_path):
-    d = tmp_path / "ebp_vintages"
-    raw = (FIX / "frb_ebp_sample.csv").read_bytes()
-    r1 = frb_ebp.save_vintage(raw, d, "2026-12-10", "1016")
-    assert r1.status == "saved" and r1.path.name == "ebp_2026-12-10.csv" and r1.path.read_bytes() == raw
-    r2 = frb_ebp.save_vintage(raw, d, "2027-01-08", "0900")
-    assert r2.status == "unchanged" and r2.path == r1.path
-    assert sorted(p.name for p in d.iterdir()) == ["ebp_2026-12-10.csv"]
-    changed = raw + b"2026-11-01,1.1,-0.2,0.12\n"
-    r3 = frb_ebp.save_vintage(changed, d, "2027-01-08", "0900")
-    assert r3.status == "saved" and r3.path.name == "ebp_2027-01-08.csv"
-    assert frb_ebp.latest_vintage(d) == r3.path
-
-
-def test_vintage_same_day_different_content_not_overwritten(tmp_path):
-    d = tmp_path / "v"
-    frb_ebp.save_vintage(b"a\n", d, "2026-12-10", "0900")
-    r = frb_ebp.save_vintage(b"b\n", d, "2026-12-10", "1500")
-    assert r.path.name == "ebp_2026-12-10_1500.csv"
-    assert (d / "ebp_2026-12-10.csv").read_bytes() == b"a\n"
-    assert frb_ebp.latest_vintage(d) == r.path
-
+# ---- raw bytes (archived by macro_cycle.vintages, see test_vintages.py) ----------
 
 def test_fetch_keeps_raw_bytes():
     class R:

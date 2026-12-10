@@ -37,6 +37,7 @@ class MoeaResponse:
     text: str
     attempts: int
     last_modified: str | None
+    content: bytes = b""
 
 
 def fetch_csv(session: requests.Session | None = None, timeout: float = TIMEOUT_SECONDS,
@@ -48,7 +49,7 @@ def fetch_csv(session: requests.Session | None = None, timeout: float = TIMEOUT_
             resp = session.get(CSV_URL, headers=_HEADERS, timeout=timeout)
             if resp.status_code == 200:
                 text = resp.content.decode("utf-8-sig")
-                return MoeaResponse(text, attempt, resp.headers.get("Last-Modified"))
+                return MoeaResponse(text, attempt, resp.headers.get("Last-Modified"), resp.content)
             last_error = f"HTTP {resp.status_code}"
         except requests.RequestException as exc:
             last_error = f"{type(exc).__name__}: {exc}"

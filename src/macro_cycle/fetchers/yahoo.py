@@ -44,6 +44,19 @@ def parse_history(hist: pd.DataFrame, series_id: str, fetched_at: str, price_fie
     return make_frame(series_id, SOURCE, period, hist[price_field].to_numpy(), None, fetched_at)
 
 
+def fetch_history(series_id: str, ticker: str, history_fn: Callable[[str], pd.DataFrame] = default_history) -> pd.DataFrame:
+    """The table as downloaded (used for parsing and for the raw-content archive)."""
+    try:
+        return history_fn(ticker)
+    except Exception as exc:  # yfinance raises a variety of exception types
+        raise FetchError(SOURCE, series_id, f"{type(exc).__name__}: {exc}") from None
+
+
+def history_to_csv_bytes(hist: pd.DataFrame) -> bytes:
+    """Stand-in for a raw file: the downloaded table, all columns, as CSV."""
+    return hist.to_csv(lineterminator="\n").encode("utf-8")
+
+
 def fetch_series(
     series_id: str,
     ticker: str,
@@ -51,8 +64,4 @@ def fetch_series(
     fetched_at: str,
     history_fn: Callable[[str], pd.DataFrame] = default_history,
 ) -> pd.DataFrame:
-    try:
-        hist = history_fn(ticker)
-    except Exception as exc:  # yfinance raises a variety of exception types
-        raise FetchError(SOURCE, series_id, f"{type(exc).__name__}: {exc}") from None
-    return parse_history(hist, series_id, fetched_at, price_field)
+    return parse_history(fetch_history(series_id, ticker, history_fn), series_id, fetched_at, price_field)
