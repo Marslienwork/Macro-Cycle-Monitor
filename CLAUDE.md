@@ -259,3 +259,39 @@
   - pytest：121 passed
 - 與本文件或 docs/DESIGN.md 是否衝突：無
 - 建議的下一步：使用者審核並 merge PR #7；觀察 FRED 的 INDPRO 單位是否穩定為 2022；計算層需留意當日未收盤的 Yahoo 值（DESIGN.md 規則已排除抓取當天價格）
+
+### [待確認] 2026-12-10 16:26 第 2 輪（設計方案）：計算層設計方案
+- 執行的指令：`gh pr list --state merged`（PR #7 已 merge）；`gh run list --branch main --limit 1`（push success，`4cadaf0`）；`git switch main`、`git pull --ff-only`；`git switch -c round2-design-proposal`；`git show HEAD:CLAUDE.md` 穩定章節 SHA256 = `fee1d649…fd1c`；確認 `_scratch/DESIGN.md` 存在；`_scratch/round2_props.py`（只查看資料性質，未提交）；新增 `docs/design/round2_compute_proposal.md`；`cp _scratch/DESIGN.md docs/DESIGN.md`；`pytest`
+- 關鍵結果：
+  - 補報 1E 的 INDPRO：16:09 單位「Index 2017=100」，無注意；16:11 單位「Index 2022=100」，注意「基期由 2017 改為 2022」；兩次最新 3 期都是 2026-08 102.0644、2026-09 102.6785、2026-10 102.2421；全部 1,294 筆的期間、數值、發布日完全相同
+  - 方案共 10 節加 2 個附錄：
+    - 核心 16 項（美國視角 10、全球視角 6）、確認層 3、補充與對照 6
+    - 時點正確性：基準日每週五；可得日規則；排除執行當天的市場價格
+    - 擴展窗口 mid-rank 百分位，最短歷史 5 年
+    - 階段過半與分母規則、週期狀態判定順序
+    - probit 衰退機率（變數：殖利率曲線、EBP、初領失業金），標籤保守規則：USREC 只視為已知到基準日前 24 個月
+    - 矛盾規則 C1–C7、狀態檔 schema 1.0.0、模組與測試計畫
+    - 門檻總表 T1–T48，全部標「提議」
+    - 未決問題 14 項
+  - 未用任何衰退期表現挑選門檻；查看資料只限起訖、頻率、範圍、發布延遲（附錄 A）
+  - DESIGN.md：舊版 `c519a323…dc1a` → 新版 `9b2d6af1…e7a`（1 insertion、1 deletion），含「只用變化率，不用水準」（第 104 行）
+  - pytest：121 passed（未修改 src/、tests/）
+- 與本文件或 docs/DESIGN.md 是否衝突：
+  - DESIGN 的週期狀態表未定義 ③ 單獨、①③、②③ 三種組合；方案暫稱「實體先行轉弱」，待使用者決定
+  - DESIGN 的階段亮燈規則未提附加條件；方案對 DESIGN 中寫有「低於 100 且下滑」等條件的指標加上附加條件
+  - 衰退機率需要 USREC，資料層尚未抓取
+- 建議的下一步：使用者審核方案並回覆未決問題 14 項；資料層小修加入 USREC；之後依定案方案實作計算層
+
+### [待確認] 2026-12-11 10:08 第 2 輪（方案修訂）：計算層方案第 2 版
+- 執行的指令：確認分支 `round2-design-proposal`、頂端 `5aa1203`、工作目錄乾淨、PR #8 OPEN；`git show HEAD:CLAUDE.md` 穩定章節 SHA256 = `fee1d649…fd1c`；確認 `_scratch/DESIGN.md` 存在（使用者重新匯出）；查閱 2016-04 與 2016-10 FEDS Notes；查詢 NBER 宣布日期（NBER 網站當時無法連線，改用其公告索引的搜尋結果）；FRED API 唯讀查詢 BAA10YM、USREC 中繼資料；`_scratch/round2_r2_zero_share.py`（只描述分布，未提交）；修訂 `docs/design/round2_compute_proposal.md`；`cp _scratch/DESIGN.md docs/DESIGN.md`；`pytest`
+- 關鍵結果：
+  - 方案依 A1–A7、B1–B4、C1–C3、D1–D4、E1–E2、F 修訂，新增第 11 節「修訂紀錄」與附錄 C（1980 年以後 NBER 宣布延遲）；`params_version` 改為 `2026.12-proposal-r2`
+  - FEDS Notes 2016-04 原文：被解釋變數「equals 1 if and only if there is an NBER-dated recession at some point during months t and t+12 (inclusive)」；2016-10 未說明 `est_prob` 的模型設定。擴張期時與本系統「t+1～t+12 有衰退開始月」等價
+  - NBER 高峰宣布延遲（1980 年以後）最長 12 個月（2007-12 → 2008-12-01）；谷底最長 21 個月（1991-03 → 1992-12-22）；日期須在 2A 從 NBER 頁面再確認
+  - FRED BAA10YM 可取得：1953-04～2026-11，884 筆，數值 0.29～6.01；USREC 1854-12～2026-11
+  - 殖利率曲線特徵為 0 的比例（1973-01～2026-11，647 個月）：depth 84.5%、dur 58.3%、rebound 63.1%
+  - 兩指標階段：GL ①（中國 CLI 與 G7 CLI）1997-05 起必須 2/2 都亮，之前資料不足；單一指標階段：GL ③（中國企業信心）2005-02 起可用
+  - DESIGN.md：舊版 `9b2d6af1…e7a` → 新版 `c7ba1d4f…7700`（8 insertions、3 deletions），含「衰退開始月定義為 NBER 景氣高峰的次月」（第 152 行）與「市場與實體同步轉弱」（第 138 行）
+  - 未用任何衰退期表現選擇門檻；pytest：121 passed（未修改 src/、tests/、constraints.txt）
+- 與本文件或 docs/DESIGN.md 是否衝突：無（方案已依新版 DESIGN.md 狀態表與機率定義修訂）
+- 建議的下一步：使用者審核第 2 版方案與第 10 節新增的 2 項待決事項；第 2A 輪資料層新增 USREC、NBER 宣布日期表、BAA10YM
